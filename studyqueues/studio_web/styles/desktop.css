@@ -1,0 +1,64 @@
+/* Animate position so the reader stays visible in Qt's software renderer. */
+.reader-layer .layer-backdrop { backdrop-filter: none; }
+.reader-layer .sheet {
+  backdrop-filter: none;
+  isolation: auto;
+  background: linear-gradient(135deg,#bbd0dc12,#18374a38),#203d4d52;
+  animation: reader-enter 360ms var(--ease) both;
+}
+.reader-layer .sheet.is-closing { animation: reader-leave 240ms cubic-bezier(.45, 0, .85, .55) both; }
+.reader-layer .sheet.steady { animation: none; }
+@keyframes reader-enter { from { top: 100%; } to { top: 0; } }
+@keyframes reader-leave { from { top: 0; } to { top: 100%; } }
+.flash-face.is-flipping { animation: none; }
+.reader-title:focus, h1[tabindex="-1"]:focus { outline: none; }
+.layer-open .window-tools { visibility: hidden; }
+#fullscreen[aria-pressed="false"] .fullscreen-exit,
+#fullscreen[aria-pressed="true"] .fullscreen-enter { display: none; }
+
+/* Keep the left edge and centre fixed as the controls expand. */
+.side-clock {
+  --clock-height: 64px;
+  --clock-panel-height: 242px;
+  height: var(--clock-height);
+  top: max(25dvh, calc(var(--clock-height) / 2 + 12px));
+  backdrop-filter: none;
+  background: #203849ee;
+  transition: width 320ms var(--ease), height 280ms var(--ease),
+              top 280ms var(--ease), border-radius 280ms var(--ease);
+}
+.side-clock:hover, .side-clock:focus-within {
+  --clock-height: 118px;
+  height: var(--clock-height);
+}
+.side-clock.is-open {
+  --clock-height: var(--clock-panel-height);
+  height: var(--clock-height);
+  border-radius: 0 18px 18px 0;
+}
+.side-clock.is-editing, .side-clock.has-subjects {
+  --clock-panel-height: 290px;
+}
+.side-clock .side-clock-tab {
+  display: grid;
+  opacity: 1;
+  transition: opacity 140ms ease 100ms;
+}
+.side-clock.is-open .side-clock-tab {
+  display: grid;
+  opacity: 0;
+  transition-delay: 0ms;
+}
+.clock-pop {
+  inset: 0 auto auto 0;
+  height: var(--clock-panel-height);
+  overflow: auto;
+  color: var(--text);
+  opacity: 0;
+  padding: 16px 20px;
+  transition: opacity 130ms ease;
+}
+.side-clock.is-open .clock-pop {
+  opacity: 1;
+  transition: opacity 160ms ease 100ms;
+}

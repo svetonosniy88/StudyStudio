@@ -10,10 +10,12 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Интерфейс — PySide6 / Qt Widgets. Markdown-файлы являются источником задач; история и незавершённое занятие сохраняются в JSON. Отдельный сервер не требуется.
+Оболочка — PySide6 / Qt Widgets. Учебный контур `--learning` использует локальный Qt WebEngine / HTML / CSS и learning.sqlite3; рабочее пространство 1.0 — workspace.sqlite3. Markdown / JSON остаются источником данных прежнего режима `--classic` и форматами импорта / экспорта. Отдельный сервер не требуется. [Архитектура 2.0](docs/LEARNING_ARCHITECTURE.md).
 
 | Модуль | Назначение |
 | --- | --- |
+| `learning_store.py`, `learning_service.py` | Учебные данные, ручные статусы, проверки, время и восстановление. |
+| `learning_window.py`, `learning_web/` | Нативное учебное окно, QWebChannel и локальный HTML-интерфейс. |
 | `queue_store.py` | Чтение Markdown, точечные правки, резервные копии и конфликты. |
 | `queue_window.py` | Ограниченные отрезки обзора. |
 | `session.py` | Плановое и активное время, выполнение и восстановление. |
@@ -55,3 +57,7 @@ $env:QT_SCALE_FACTOR = '1.5'
 GitHub Actions запускает проверки на Windows / Python 3.12. Используются официальные [actions/checkout](https://github.com/actions/checkout) и [actions/setup-python](https://github.com/actions/setup-python).
 
 Для PR опишите конкретное изменение и проверку; для интерфейса приложите снимок на демонстрационных данных. Крупные изменения сначала обсудите в Issues.
+
+## Учебный интерфейс 2.0
+
+`tests/test_learning.py` проверяет транзакции, статусы, проверки, импорт и предметное время. `tests/test_learning_web.py` запускает отдельный Qt WebEngine процесс и проверяет реальный пользовательский цикл; Chromium должен иметь возможность создавать дочерние процессы. Все профили временные. `scripts/check_learning_ui.py --output local_data/learning-qa` сохраняет отчёт и снимки; `scripts/render_learning.py --screen check --output local_data/learning-qa/check.png` снимает отдельное состояние в основном цикле Qt. При проверке другого масштаба задавайте QT_SCALE_FACTOR=1.5 или 2. Не считайте наличие элемента в DOM доказательством его видимости на кадре.

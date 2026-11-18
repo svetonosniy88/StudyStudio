@@ -33,3 +33,9 @@ local_data/
 /backups/
 /queues/
 /creative/
+/learning.sqlite3
+/learning.sqlite3-wal
+/learning.sqlite3-shm
+/workspace.sqlite3
+/workspace.sqlite3-wal
+/workspace.sqlite3-shm

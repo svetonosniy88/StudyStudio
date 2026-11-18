@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="studyqueues/app.svg" width="88" height="88" alt="StudyQueues SQ">
+  <img src="studyqueues/app.png" width="88" height="88" alt="StudyQueues">
   <h1>StudyQueues</h1>
   <p><strong>Учебные очереди. Сосредоточьтесь на следующей задаче.</strong></p>
   <p>Локальное приложение для Windows: свободная работа, учебные очереди и история занятий.</p>
   <p>
-    <a href="https://github.com/svetonosniy88/StudyQueues/releases"><img src="https://img.shields.io/badge/local-1.0.0-8a3fd1" alt="Локальная версия 1.0.0"></a>
+    <a href="https://github.com/svetonosniy88/StudyQueues/releases"><img src="https://img.shields.io/badge/local-2.0.0.dev1-8a3fd1" alt="Разработка 2.0.0.dev1"></a>
     <img src="https://img.shields.io/badge/platform-Windows-0078d4" alt="Windows">
     <img src="https://img.shields.io/badge/Python-3.12-3776ab?logo=python&logoColor=white" alt="Python 3.12">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8060" alt="Лицензия MIT"></a>
@@ -12,6 +12,12 @@
   </p>
   <p><a href="#установка">Установка</a> · <a href="docs/USER_GUIDE.md">Руководство</a> · <a href="https://github.com/svetonosniy88/StudyQueues/releases/latest">Последний выпуск</a> · <a href="https://github.com/svetonosniy88/StudyQueues/issues/new/choose">Обратная связь</a></p>
 </div>
+
+**Новый настольный интерфейс — 2.0.0.dev2.** Принятый прототип перенесён в Qt: учёба, свободная работа, тренировки, медитация, советы и журнал сохраняются в SQLite. **StartStudioDemo.cmd** открывает примеры; **StartStudio.cmd** — отдельный личный профиль. [Руководство](docs/STUDIO_GUIDE.md) · [Архитектура и оставшаяся работа](docs/STUDIO_ARCHITECTURE.md). Обычный запуск и прежние ярлыки пока сохранены.
+
+**Веб-прототип дизайна от 13 ноября:** [открыть index.html](prototype/index.html) локально в браузере. Семь зимних сцен и шесть интерактивных модулей на отдельных демоданных. [Руководство и карта исходников](prototype/README.md).
+
+**StudyQueues 2.0 — первая рабочая итерация.** Учебный каталог, чтение Markdown / LaTeX / C++, ручные статусы, самопроверки с историей ошибок и глобальные занятия по 100 минут доступны через **Start2Demo.cmd** (примеры) и **Start2.cmd** (собственные материалы). [Запуск и формат материалов](docs/LEARNING_GUIDE.md) · [Архитектура](docs/LEARNING_ARCHITECTURE.md). Учебная база отделена от прежнего профиля; обычный Start.cmd сохраняет рабочее пространство 1.0. Это ещё не весь объём спецификации 2.0; численные рекомендации и целевая отработка остаются следующими этапами.
 
 ![Каталог очередей и задач с полосой текущего занятия](docs/images/overview.png)
 
@@ -46,7 +52,7 @@
 2. Запустите **Setup.cmd**. Он создаст окружение `.venv` и установит зависимости.
 3. Откройте **Start.cmd**. В текущей локальной версии главный экран — «Занятие», задачи находятся в разделе «Очереди», импорт — в «Настройках». Опубликованный выпуск 0.2.x пока использует прежний интерфейс.
 
-Для ярлыка с иконкой SQ выполните из PowerShell в папке приложения:
+Для создания ярлыка с иконкой StudyQueues выполните команду из PowerShell в папке приложения.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\CreateShortcut.ps1

@@ -1,30 +1,19 @@
-"""Render the code-native SQ mark into a multi-resolution Windows icon."""
-import os
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+"""Package the app mark as a multi-resolution Windows icon."""
 import struct
 from pathlib import Path
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QRectF, Qt
-from PySide6.QtGui import QImage, QPainter, QFontDatabase
-from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt
+from PySide6.QtGui import QImage
 
 
 def main():
-    app = QApplication.instance() or QApplication([])
-    font_file = Path("C:/Windows/Fonts/bahnschrift.ttf")
-    if font_file.exists():
-        QFontDatabase.addApplicationFont(str(font_file))
-    root = Path(__file__).resolve().parent.parent
-    renderer = QSvgRenderer(str(root / "studyqueues" / "app.svg"))
+    assets = Path(__file__).resolve().parent.parent / "studyqueues"
+    mark = QImage(str(assets / "app.png"))
+    if mark.isNull() or not mark.hasAlphaChannel() or mark.width() != mark.height():
+        raise ValueError("app.png must be a square PNG with transparency")
     sizes = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
     images = []
     for size in sizes:
-        image = QImage(size, size, QImage.Format_ARGB32)
-        image.fill(Qt.transparent)
-        painter = QPainter(image)
-        painter.setRenderHint(QPainter.Antialiasing)
-        renderer.render(painter, QRectF(0, 0, size, size))
-        painter.end()
+        image = mark.scaled(size, size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         data = QByteArray()
         buffer = QBuffer(data)
         buffer.open(QIODevice.WriteOnly)
@@ -35,7 +24,7 @@ def main():
     for size, data in zip(sizes, images):
         directory.extend(struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset))
         offset += len(data)
-    (root / "studyqueues" / "app.ico").write_bytes(bytes(directory) + b"".join(images))
+    (assets / "app.ico").write_bytes(bytes(directory) + b"".join(images))
 
 
 if __name__ == "__main__":

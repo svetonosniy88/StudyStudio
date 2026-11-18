@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' qrc: data:; script-src 'self' qrc: 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>StudyQueues · Учебное пространство</title>
+<link rel="icon" type="image/png" href="../app.png">
+<link rel="stylesheet" href="vendor/katex/katex.min.css"><link rel="stylesheet" href="vendor/github-dark.min.css"><link rel="stylesheet" href="style.css">
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script><script src="vendor/markdown-it.min.js"></script><script src="vendor/highlight.min.js"></script><script src="vendor/cpp.min.js"></script><script src="vendor/katex/katex.min.js"></script>
+</head><body>
+<header class="appbar"><button class="brand" onclick="SQ.home()" aria-label="На главную"><img class="logo" src="../app.png" alt="" width="41" height="41"><span>Study<span class="soft">Queues</span><small>УЧЕБНОЕ ПРОСТРАНСТВО · 2.0</small></span></button>
+<nav aria-label="Разделы"><button data-nav="home" onclick="SQ.home()">Обзор</button><button data-nav="cards" onclick="SQ.page('cards')">Карточки</button><button data-nav="history" onclick="SQ.page('history')">История</button><button data-nav="settings" onclick="SQ.page('settings')">Настройки</button></nav>
+<div class="global-timer"><button id="sessionAction" class="primary" onclick="SQ.sessionAction()">Начать занятие</button><button id="clock" class="clock" onclick="SQ.timerMenu()" title="Управление занятием"><i></i><span>100:00</span></button></div></header>
+<main id="app"><div class="loading">Открываем учебное пространство…</div></main>
+<div id="reader-root"></div><div id="modal-root"></div><div id="feedback" role="status" aria-live="polite"></div>
+<script src="app.js"></script></body></html>

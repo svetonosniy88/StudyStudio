@@ -26,7 +26,10 @@ def main():
     parser = argparse.ArgumentParser(description="Учебные очереди")
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("LOCALAPPDATA", Path.home())) / "StudyQueues")
     parser.add_argument("--demo", action="store_true")
-    parser.add_argument("--classic", action="store_true", help="Открыть прежний интерфейс Markdown-очередей")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--classic", action="store_true", help="Открыть прежний интерфейс Markdown-очередей")
+    mode.add_argument("--learning", action="store_true", help="Открыть учебное пространство StudyQueues 2.0")
+    mode.add_argument("--studio", action="store_true", help="Открыть новый интерфейс StudyQueues")
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--screen", choices=("overview", "work", "stats"), default="overview")
     parser.add_argument("--width", type=int)
@@ -40,7 +43,10 @@ def main():
     from PySide6.QtWidgets import QApplication, QMessageBox
     from PySide6.QtGui import QIcon
     from .ui import Window, apply_theme
-    from .workspace_ui import WorkspaceWindow
+    if args.learning:
+        from .learning_window import LearningWindow
+    if args.studio:
+        from .studio_window import StudioWindow
 
     if sys.platform == "win32":
         import ctypes
@@ -61,7 +67,7 @@ def main():
         return 3
     root = Path(__file__).resolve().parent.parent
     paths = {}
-    if args.demo:
+    if args.demo and not (args.learning or args.studio):
         paths = {}
         for key in ("university", "self_development"):
             target = args.data_dir / f"{key}.md"
@@ -71,7 +77,16 @@ def main():
     elif args.classic:
         paths = default_queue_paths(args.data_dir)
     try:
-        window = (Window if args.classic else WorkspaceWindow)(args.data_dir, paths, force_paths=args.demo)
+        if args.studio:
+            window = StudioWindow(args.data_dir, demo=args.demo)
+        elif args.learning:
+            window = LearningWindow(args.data_dir, demo=args.demo)
+        elif args.classic:
+            window = Window(args.data_dir, paths, force_paths=args.demo)
+        else:
+            from .workspace_ui import WorkspaceWindow
+
+            window = WorkspaceWindow(args.data_dir, paths, force_paths=args.demo)
     except Exception as error:
         message = f"Не удалось открыть приложение. Файлы не заменены.\n{error}"
         if args.screenshot:
@@ -82,7 +97,9 @@ def main():
     if args.width or args.height:
         window.resize(args.width or window.width(), args.height or window.height())
     window.show()
-    if args.screen == "work":
+    if args.learning or args.studio:
+        pass  # Learning screens are restored by the local view; viewing never starts time.
+    elif args.screen == "work":
         if args.classic:window.duration.setValue(25)
         window.start_session()
     elif args.screen == "stats":

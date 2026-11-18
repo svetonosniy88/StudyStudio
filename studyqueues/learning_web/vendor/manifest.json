@@ -1,0 +1,20 @@
+[
+  {
+    "name": "katex",
+    "version": "0.16.27",
+    "url": "https://registry.npmjs.org/katex/-/katex-0.16.27.tgz",
+    "sha256": "058e0026c75c773435122cb5788b1d0958c5f75f32f6df3d9c823f60c6b72992"
+  },
+  {
+    "name": "markdown-it",
+    "version": "14.3.3",
+    "url": "https://registry.npmjs.org/markdown-it/-/markdown-it-14.3.3.tgz",
+    "sha256": "7191a8dc99822f327f6772f19f9ae8992c7b51f557eb85b8a3f9d18e703e2f3f"
+  },
+  {
+    "name": "@highlightjs/cdn-assets",
+    "version": "11.11.1",
+    "url": "https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.11.1.tgz",
+    "sha256": "28a06bf6ebcc2218c6e842bdb4f1c8353508a8cada59e85110f91892f5726195"
+  }
+]
