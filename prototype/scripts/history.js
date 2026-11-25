@@ -4,7 +4,12 @@ P.historyPage=0;
 P.historyEvents = () => {
   const {kind,days}=P.state.analytics;
   const from=new Date();from.setHours(0,0,0,0);from.setDate(from.getDate()-days+1);
-  const events=[...P.state.sessions,...P.state.workouts.map(w=>({...w,kind:'workout',label:w.title}))];
+  const events=[...P.state.sessions,...P.state.workouts.map(w=>({...w,kind:'workout',label:w.title}))].map(event=>{
+    if(!event.journalDate)return event;
+    const date=new Date(event.at),day=new Date(event.journalDate+'T12:00:00');
+    day.setHours(date.getHours(),date.getMinutes(),date.getSeconds(),date.getMilliseconds());
+    return {...event,at:day.toISOString()};
+  });
   return events.filter(e=>(kind==='all'||kind===e.kind)&&new Date(e.at)>=from&&new Date(e.at)<=new Date())
     .sort((a,b)=>b.at.localeCompare(a.at));
 };
@@ -71,7 +76,7 @@ P.actions['history-workout'] = id => {P.state.workoutId=id;P.save();P.go(P.path(
 P.forms['history-edit'] = ({at,minutes,note},form) => {
   const event=P.state.sessions.find(e=>e.id===form.dataset.value),date=new Date(at),seconds=Number(minutes)*60;
   if(!event||!Number.isFinite(date.getTime())||!Number.isFinite(seconds)||seconds<0)return;
-  if(at!==P.localDateInput(event.at))event.at=date.toISOString();
+  if(at!==P.localDateInput(event.at)){event.at=date.toISOString();if(['study','work','manual'].includes(event.kind))event.journalDate=P.journalDate(date);}
   event.note=note.trim();
   if(Math.abs(event.seconds-seconds)>.01){event.seconds=seconds;if(event.segments)event.segments=P.workSegments({...event,task:null,label:'Коррекция времени'},seconds);}
   P.save();P.refresh();P.notify('Запись сохранена');

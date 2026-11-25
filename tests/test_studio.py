@@ -29,7 +29,7 @@ def test_migration_preserves_existing_learning_database(tmp_path):
     store.close()
     # The old learning entry must not silently downgrade the schema.
     old=LearningStore(tmp_path)
-    assert old.db.execute('PRAGMA user_version').fetchone()[0]==2
+    assert old.db.execute('PRAGMA user_version').fetchone()[0]==3
     old.close()
 
 

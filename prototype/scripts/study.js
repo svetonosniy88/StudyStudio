@@ -49,7 +49,7 @@ P.subjectRecommendation = subject => {
   const rec=P.recommend(subject);
   return '<aside class="surface pad hint-card"><h3>Сейчас можно</h3><p>'+P.esc(rec.material.title)+'</p>'+P.link(rec.check?'Проверить себя':'Открыть',P.recommendLink(rec),'small')+'</aside>';
 };
-P.views.study = () => `<section class="page study-page"><header class="page-head"><h1 tabindex="-1">Учёба</h1>${P.link('Карточный тренажёр',P.path('study','cards'))}</header><div class="subject-grid">${P.subjects.map(s=>{
+P.views.study = () => `<section class="page study-page"><header class="page-head"><h1 tabindex="-1">Строгий режим</h1>${P.link('Карточный тренажёр',P.path('study','cards'))}</header><div class="subject-grid">${P.subjects.map(s=>{
   const items=P.items(s.id);
   return `<a href="${P.path('study',s.id)}" class="surface subject-tile" style="--subject:${s.color}"><div class="row between"><span class="symbol" aria-hidden="true">${s.symbol}</span>${P.icon('arrow')}</div><h2>${s.title}</h2><div class="subject-metrics"><span>Теория <b>${P.subjectCount(items,'theory').join(' / ')}</b></span><span>Практика <b>${P.subjectCount(items,'practice').join(' / ')}</b></span></div></a>`;
 }).join('')}</div>${P.studyRecommendation()}</section>`;
@@ -84,7 +84,7 @@ P.actions['study-extend'] = value => {
 };
 P.actions['study-finish'] = () => {
   const item=P.finish('study');if(!item)return;
-  P.refresh();P.dialog('Итог занятия',`<p class="muted">${item.label}</p><p style="font-size:30px">${P.duration(item.seconds)}</p><div class="row">${P.button('Готово','close-dialog','','primary')}${P.link('Аналитика',P.path('analytics'))}</div>`);
+  P.refresh();P.sessionSummary(item);
 };
 
 P.readerLinks = route => {

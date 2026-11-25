@@ -5,6 +5,11 @@ P.parseRoute = hash => {
   let bits;
   try {bits=hash.replace(/^#\/?/,'').split('/').filter(Boolean).map(decodeURIComponent);}catch{bits=[];}
   const [scene,id,mode,item]=bits;
+  if(scene==='journal'){
+    const day=P.validJournalDate(mode)?mode:P.journalDate();
+    const period=id==='week'?'week':'day',path=P.path(scene,period,day);
+    return {scene,view:'journal',period,day,base:path,path,parent:P.path()};
+  }
   if(scene==='study') {
     const s=P.subject(id);
     if(s&&mode==='material'&&P.material(item)&&P.owner(P.material(item))===id)
@@ -24,8 +29,8 @@ P.parseRoute = hash => {
 };
 
 P.views.home = () => {
-  const entries=P.modules.map(([id,title],i)=>`<a class="entrance ${i<2?'large':'short'}" data-module="${id}" href="${P.path(id)}"><span class="entrance-mark">${P.icon(id)}</span><span class="entrance-title">${title}</span></a>`);
-  return `<section class="home" aria-label="Главная"><div class="entrances main">${entries.slice(0,2).join('')}</div><div class="entrances other">${entries.slice(2).join('')}</div></section>`;
+  const entries=P.modules.map(([id,title],i)=>`<a class="entrance ${i<3?'large':'short'}" data-module="${id}" href="${P.path(id)}"><span class="entrance-mark">${P.icon(id)}</span><span class="entrance-title">${title}</span></a>`);
+  return `<section class="home" aria-label="Главная"><div class="entrances main">${entries.slice(0,3).join('')}</div><div class="entrances other">${entries.slice(3).join('')}</div></section>`;
 };
 
 P.sceneImages={};

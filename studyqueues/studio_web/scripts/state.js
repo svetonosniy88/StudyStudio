@@ -40,13 +40,28 @@ P.success = target => {
   }
 };
 P.dialog = (title, body) => {
+  P.$('layers').querySelector(':scope > .is-leaving')?.remove();
   P.dialogFocus ||= document.activeElement;
   P.$('dialog-layer').innerHTML=`<div class="layer dialog-layer"><div class="layer-backdrop" data-action="close-dialog"></div><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="row between"><h2 id="dialog-title">${P.esc(title)}</h2>${P.button(P.icon('close'),'close-dialog','','icon-only quiet','aria-label="Закрыть"')}</div>${body}</section></div>`;
   P.syncLayer();
   (P.$('dialog-layer').querySelector('[autofocus]')||P.$('dialog-layer').querySelector('button')).focus({preventScroll:true});
 };
+// Move the retiring view outside the active host so it cannot capture input or be saved as a draft.
+P.dismissPanel = panel => {
+  if(!panel)return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){panel.remove();return;}
+  const layers=P.$('layers');
+  layers.querySelector(':scope > .is-leaving')?.remove();
+  panel.inert=true;
+  panel.setAttribute('aria-hidden','true');
+  panel.classList.add('is-leaving');
+  layers.append(panel);
+  const animation=panel.getAnimations().find(item=>item.animationName==='panel-out');
+  if(animation)animation.finished.then(()=>panel.remove(),()=>panel.remove());
+  else panel.remove();
+};
 P.closeDialog = () => {
-  P.$('dialog-layer').replaceChildren();
+  P.dismissPanel(P.$('dialog-layer').firstElementChild);
   P.syncLayer();
   if(P.dialogFocus?.isConnected) P.dialogFocus.focus({preventScroll:true});
   P.dialogFocus=null;

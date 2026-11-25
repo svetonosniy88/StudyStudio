@@ -5,9 +5,9 @@ import re
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QObject, Signal, Slot, QTimer, QUrl, Qt, QSaveFile, QIODevice
+from PySide6.QtCore import QEvent, QObject, Signal, Slot, QTimer, QUrl, Qt, QSaveFile, QIODevice
 from PySide6.QtGui import QColor, QGuiApplication, QKeySequence, QShortcut
-from PySide6.QtWidgets import QMainWindow, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QMainWindow, QFileDialog, QMessageBox, QWidget
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebChannel import QWebChannel
@@ -70,9 +70,11 @@ class StudioBridge(QObject):
             elif name=='copy-material':
                 material=store.material(ident(data['id']))
                 QGuiApplication.clipboard().setText(material_clipboard_text(material))
+            elif name=='copy-text':
+                QGuiApplication.clipboard().setText(text(data['text'],12_000_000))
             elif name=='save':
                 if data['revision']!=store.pref('revision',0):raise ValueError('Данные изменились. Сохраните черновик и перезапустите окно.')
-                revision=store.save_changes(data['changes'])
+                revision=store.save_changes(data['changes'],data.get('knownSessions'))
                 result={'revision':revision}
                 if {'tasks','selectedTask'} & data['changes'].keys():
                     w.service.select_task()
@@ -166,26 +168,47 @@ class StudioBridge(QObject):
             else:raise ValueError('Неизвестный раздел каталога.')
 
 
+class StudioView(QWebEngineView):
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease) and (
+            isinstance(watched, QWidget) and (watched is self or self.isAncestorOf(watched))
+        ):
+            direction = {Qt.BackButton: -1, Qt.ForwardButton: 1}.get(event.button())
+            if direction is not None:
+                if event.type() == QEvent.MouseButtonRelease:
+                    self.page().runJavaScript(f'history.go({direction})')
+                return True
+        return super().eventFilter(watched, event)
+
+    def contextMenuEvent(self,event):
+        request=self.lastContextMenuRequest()
+        if request and request.isContentEditable():
+            menu=self.createStandardContextMenu()
+            menu.exec(event.globalPos())
+            menu.deleteLater()
+        else:event.ignore()
+
+
 class StudioWindow(QMainWindow):
     def __init__(self,directory,demo=False):
         super().__init__()
         self.demo=demo;self.store=StudioStore(directory);self.service=StudioService(self.store)
         self.last_error=None;self._closing=False;self._collecting=False;self.ticks=0
         self._windowed_maximized=False
-        self.setWindowTitle('StudyQueues · '+('Демонстрация' if demo else 'Пространство'))
+        self.setWindowTitle('Study Studio · '+('Демонстрация' if demo else 'Пространство'))
         self.resize(1360,900);self.setMinimumSize(780,620)
         geometry=self.store.pref('window')
         if geometry:
             self.resize(max(780,min(geometry['width'],3840)),max(620,min(geometry['height'],2160)))
             if geometry.get('maximized'):self.setWindowState(Qt.WindowMaximized)
-        self.view=QWebEngineView(self)
+        self.view=StudioView(self)
         self.profile=QWebEngineProfile(self)
         self.interceptor=LocalRequests(self.profile,WEB_ROOT)
         self.profile.setUrlRequestInterceptor(self.interceptor)
         self.profile.downloadRequested.connect(lambda item:item.cancel())
         self.page=LearningPage(self.profile,self.view,WEB_ROOT)
         self.page.setBackgroundColor(QColor('#111f2b'));self.view.setPage(self.page)
-        self.view.setContextMenuPolicy(Qt.NoContextMenu)
+        QApplication.instance().installEventFilter(self.view)
         self.channel=QWebChannel(self.page);self.bridge=StudioBridge(self)
         self.channel.registerObject('desktop',self.bridge);self.page.setWebChannel(self.channel)
         self.setCentralWidget(self.view)

@@ -14,7 +14,7 @@ P.workSegments = (slot,total=P.elapsed(slot)) => {
     if(seconds>0)segments.push({...segment,seconds});
     remaining-=seconds;
   }
-  if(remaining>0)segments.push({task:slot.task||null,label:slot.label||'Свободная работа',seconds:remaining});
+  if(remaining>0)segments.push({task:slot.task||null,label:slot.label||'Свободный режим',seconds:remaining});
   return segments.reduce((result,segment)=>{
     const previous=result.at(-1);
     if(previous&&previous.task===segment.task&&previous.label===segment.label)previous.seconds+=segment.seconds;
@@ -39,7 +39,7 @@ P.views.work = () => {
   const clock=slot?P.button(timerText('work'),'correct-time','work','big-time work-clock','aria-label="Исправить учтённое время"'):'<div class="big-time">'+timerText('work')+'</div>';
   const controls=slot?P.button(slot.since===null?'Продолжить':'Пауза','toggle-timer','work','primary')+P.button('Завершить интервал','stop-work'):P.button('Начать','start-work','','primary');
   const rows=pending.map(t=>'<div class="task-row">'+P.button(P.esc(t.title),'select-task',t.id,'task-choice','aria-pressed="'+(t.id===task?.id)+'"')+P.button(P.icon('close'),'delete-task',t.id,'icon-only quiet task-delete','aria-label="Удалить задачу"')+'</div>').join('');
-  return '<section class="page work-page"><header class="page-head"><h1 tabindex="-1">Свободная работа</h1></header><div class="work-layout"><section class="glass pad work-hero"><h2>'+title+'</h2>'+clock+'<div class="row" style="justify-content:center">'+controls+'</div>'+
+  return '<section class="page work-page"><header class="page-head"><h1 tabindex="-1">Свободный режим</h1></header><div class="work-layout"><section class="glass pad work-hero"><h2>'+title+'</h2>'+clock+'<div class="row" style="justify-content:center">'+controls+'</div>'+
     (task?P.button(P.icon('check')+' Завершить задачу','complete-task',task.id,'quiet'):'')+
     '</section><aside class="glass pad work-tasks"><h3>Задачи</h3><form class="form-row" style="margin-top:12px" data-form="task"><label class="field"><input name="title" maxlength="120" required placeholder="Новая задача" aria-label="Новая задача"></label><button class="button primary icon-only" aria-label="Добавить задачу">'+P.icon('plus')+'</button></form><div class="task-list">'+rows+'</div></aside></div></section>';
 };

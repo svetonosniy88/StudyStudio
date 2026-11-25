@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="styles/pages.css">
   <link rel="stylesheet" href="styles/reader.css">
   <link rel="stylesheet" href="styles/journal.css">
+  <link rel="stylesheet" href="styles/diary.css">
   <script defer src="../studyqueues/studio_web/assets/vendor/markdown-it.min.js"></script>
   <script defer src="../studyqueues/studio_web/assets/vendor/katex/katex.min.js"></script>
   <script defer src="scripts/materials.js"></script>
@@ -21,6 +22,7 @@
   <script defer src="scripts/activities.js"></script>
   <script defer src="scripts/workouts.js"></script>
   <script defer src="scripts/history.js"></script>
+  <script defer src="scripts/journal.js"></script>
   <script defer src="scripts/backup.js"></script>
   <script defer src="scripts/clock.js"></script>
   <script defer src="scripts/app.js"></script>
@@ -29,7 +31,7 @@
   <div class="scenery" id="scenery" aria-hidden="true"></div>
   <div class="atmosphere" aria-hidden="true"></div>
   <div class="navigation" id="navigation"></div>
-  <div class="data-tools" id="data-tools"><button class="button quiet icon-only" data-action="data-settings" aria-label="Данные и резервные копии" title="Данные"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#203849"/><circle cx="15" cy="12" r="2" fill="#203849"/><circle cx="8" cy="18" r="2" fill="#203849"/></svg></button></div>
+  <div id="data-tools"></div>
   <main id="app"></main>
   <div id="layers"><div id="route-layer"></div><div id="dialog-layer"></div></div>
   <div id="activity"></div>

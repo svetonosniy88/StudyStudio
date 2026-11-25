@@ -13,9 +13,10 @@ P.desktopBoot = async () => {
     }));
     const initial=await P.native('bootstrap',{state:P.seed(),catalogue:{topics:P.topics,materials:P.materials}});
     P.state=initial.state;P.revision=initial.revision;P.formDrafts=P.state.formDrafts||{};
+    P.initJournal();
     const catalogue=data=>{P.subjects=data.subjects;P.topics=data.topics;P.materials=data.materials;};
     catalogue(initial.catalogue);
-    const keys=['tasks','workouts','advice','marks','attempts','sessions','openTopics','readerTabs','positions','recommendations','trainer','singleCheck','selectedTask','workoutId','meditationMinutes','analytics','formDrafts','route','dialogDraft'];
+    const keys=['tasks','workouts','advice','marks','attempts','sessions','journal','diaryDrafts','openTopics','readerTabs','positions','recommendations','trainer','singleCheck','selectedTask','workoutId','meditationMinutes','analytics','formDrafts','route','dialogDraft'];
     const snapshot=()=>Object.fromEntries(keys.map(key=>[key,JSON.stringify(P.state[key]??null)]));
     let saved=snapshot(),pending=null,ready=false;
     let clockInterval;
@@ -37,7 +38,8 @@ P.desktopBoot = async () => {
           const next=snapshot(),changed=keys.filter(key=>next[key]!==saved[key]);
           if(!changed.length)break;
           const changes=Object.fromEntries(changed.map(key=>[key,JSON.parse(next[key])]));
-          const result=await P.native('save',{revision:P.revision,changes});
+          const knownSessions=changed.includes('sessions')?JSON.parse(saved.sessions).map(s=>s.id):undefined;
+          const result=await P.native('save',{revision:P.revision,changes,knownSessions});
           P.revision=result.revision;
           for(const key of changed)saved[key]=next[key];
           if(result.timers)clockState(result.timers);
@@ -81,8 +83,8 @@ P.desktopBoot = async () => {
       P.closeDialog();await P.run('study',{subject:id});
     };
     P.actions['study-extend']=async value=>{await timerCommand('extend','study',{minutes:Number(value)});P.closeDialog();P.refresh();};
-    P.actions['study-finish']=async()=>{const event=await P.finish('study');if(event){P.refresh();P.dialog('Итог занятия','<p>'+P.esc(event.label)+'</p><p class="big-time" style="font-size:38px">'+P.duration(event.seconds)+'</p>'+P.button('Готово','close-dialog','','primary'));}};
-    P.actions['stop-work']=async()=>{if(await P.finish('work')){P.refresh();P.notify('Интервал сохранён.');}};
+    P.actions['study-finish']=async()=>{const event=await P.finish('study');if(event){P.refresh();P.sessionSummary(P.state.sessions.find(s=>s.id===event.id));}};
+    P.actions['stop-work']=async()=>{const event=await P.finish('work');if(event){P.refresh();P.sessionSummary(P.state.sessions.find(s=>s.id===event.id));}};
     P.actions['start-meditation']=async()=>{P.meditationFinished=false;await P.run('meditation');};
     P.actions['finish-meditation']=async()=>{if(await P.finish('meditation')){P.meditationFinished=true;P.refresh();}};
     P.forms['correct-time']=async(data,form)=>{
@@ -134,6 +136,7 @@ P.desktopBoot = async () => {
       try{const result=handler(...args);if(result?.catch)result.catch(fail);return result;}catch(error){fail(error);}
     };
     window.desktopClose=()=>{
+      if(document.activeElement?.matches('.diary-task-edit'))document.activeElement.blur();
       P.collect();P.flush().then(()=>P.native('close-ready')).catch(error=>{fail(error);P.native('close-cancel').catch(()=>{});});
       return true;
     };
@@ -141,11 +144,16 @@ P.desktopBoot = async () => {
     ready=true;P.render(P.parseRoute(location.hash));P.tick();
     document.addEventListener('input',()=>{clearTimeout(P.draftSave);P.draftSave=setTimeout(()=>{P.collect();},350);});
     if(restoredDialog){
-      const actions={'advice':'edit-advice','catalogue-topic':'edit-topic','catalogue-material':'edit-material'};
+      const actions={'advice':'edit-advice','catalogue-topic':'edit-topic','catalogue-material':'edit-material','journal-session':'journal-session','diary-task':'diary-template'};
       const action=actions[restoredDialog.form];
       let value=restoredDialog.value;
       if(action==='edit-material'&&!value)value=P.topic(restoredDialog.data.topic_id)?.subject_id||P.route.subject;
-      if(action){P.actions[action](value);const form=document.querySelector('#dialog-layer form');if(form)for(const [key,value] of Object.entries(restoredDialog.data))if(form.elements[key])form.elements[key].value=value;}
+      if(restoredDialog.form==='session-density'){
+        const session=P.state.sessions.find(s=>s.id===value);if(session)P.sessionSummary(session);
+      }else if(action)P.actions[action](value);
+      const form=document.querySelector('#dialog-layer form');
+      if(form){for(const [key,value] of Object.entries(restoredDialog.data))if(form.elements[key])form.elements[key].value=value;
+        form.dispatchEvent(new Event('input',{bubbles:true}));}
     }
     window.studioReady=true;
   }catch(error){fail(error);}

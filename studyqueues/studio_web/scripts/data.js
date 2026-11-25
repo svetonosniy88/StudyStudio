@@ -2,7 +2,7 @@
 const P = {
   actions: {}, forms: {}, views: {},
   modules: [
-    ['study', 'Учёба'], ['work', 'Свободная работа'], ['workout', 'Тренировки'],
+    ['study', 'Строгий режим'], ['work', 'Свободный режим'], ['journal', 'Журнал'], ['workout', 'Тренировки'],
     ['meditation', 'Медитация'], ['advice', 'Советы'], ['analytics', 'Аналитика'],
   ],
   subjects: [
@@ -53,6 +53,8 @@ const iconPaths = {
   close:'<path d="m6 6 12 12M18 6 6 18"/>', plus:'<path d="M12 5v14M5 12h14"/>',
   check:'<path d="m5 12 4 4L19 6"/>', home:'<path d="m3 11 9-8 9 8M5 9v12h14V9M9 21v-7h6v7"/>',
 };
+iconPaths.journal='<rect x="5" y="3" width="15" height="18" rx="3"/><path d="M9 3v18M12 8h5m-5 4h5m-5 4h3"/>';
+iconPaths.manual='<path d="m4 16 11-11 4 4L8 20H4v-4Z"/><path d="m12 8 4 4"/>';
 P.icon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name]||''}</svg>`;
 P.doubleChevron = '<svg class="icon" viewBox="0 0 72 28" aria-hidden="true"><path d="M4 5 36 15 68 5M4 13 36 23 68 13"/></svg>';
 
@@ -75,7 +77,7 @@ P.seed = () => {
     marks:{'demo-limit':{level:1,secured:false},'demo-probability':{level:2,secured:true},'demo-reference':{level:1,secured:false}},
     openTopics:{}, readerTabs:{}, positions:{}, recommendations:{},
     attempts:[{id:'example-check',material:'demo-limit',grade:1,note:'Сформулировать порядок кванторов без подсказки.',at:P.dateAgo(2)}],
-    trainer:null, advice:structuredClone(examples),
+    trainer:null, advice:structuredClone(examples), journal:{days:{},weeks:{},template:[]},
     tasks:[{id:'plan',title:'Подготовить черновик проекта',done:false},{id:'sources',title:'Разобрать список источников',done:false},{id:'review',title:'Проверить заметки после встречи',done:true}],
     selectedTask:'plan', workoutId:'workout-now', meditationMinutes:10,
     workouts:[workout('workout-now',0,50),workout('workout-last',4,47.5),workout('workout-older',11,45),workout('workout-old',19,42.5)],

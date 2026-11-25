@@ -1,16 +1,13 @@
 /* Animate position so the reader stays visible in Qt's software renderer. */
-.reader-layer .layer-backdrop { backdrop-filter: none; }
+.reader-layer .layer-backdrop { background: transparent; backdrop-filter: none; }
 .reader-layer .sheet {
-  backdrop-filter: none;
   isolation: auto;
-  background: linear-gradient(135deg,#bbd0dc12,#18374a38),#203d4d52;
   animation: reader-enter 360ms var(--ease) both;
 }
 .reader-layer .sheet.is-closing { animation: reader-leave 240ms cubic-bezier(.45, 0, .85, .55) both; }
 .reader-layer .sheet.steady { animation: none; }
 @keyframes reader-enter { from { top: 100%; } to { top: 0; } }
 @keyframes reader-leave { from { top: 0; } to { top: 100%; } }
-.flash-face.is-flipping { animation: none; }
 .reader-title:focus, h1[tabindex="-1"]:focus { outline: none; }
 .layer-open .window-tools { visibility: hidden; }
 #fullscreen[aria-pressed="false"] .fullscreen-exit,

@@ -35,7 +35,7 @@ P.validateBackup = file => {
   const s=file.state;
   for(const key of ['selectedTask','workoutId'])if(s[key]!==null&&!text(s[key]))fail();
   if(!list(s.tasks,t=>record(t)&&text(t.title)&&typeof t.done==='boolean')||!unique(s.tasks))fail();
-  if(!list(s.sessions,e=>record(e)&&['study','work','meditation'].includes(e.kind)&&date(e.at)&&text(e.label)&&number(e.seconds)&&(e.note===undefined||text(e.note))&&(e.segments===undefined||list(e.segments,segment)))||!unique(s.sessions))fail();
+  if(!list(s.sessions,e=>record(e)&&['study','work','manual','meditation'].includes(e.kind)&&date(e.at)&&text(e.label)&&number(e.seconds)&&(e.density===undefined||P.workCoefficient(e.density)!==null)&&(e.journalDate===undefined||P.validJournalDate(e.journalDate))&&(e.note===undefined||text(e.note))&&(e.segments===undefined||list(e.segments,segment)))||!unique(s.sessions))fail();
   const set=row=>object(row)&&Object.entries(row).every(([k,v])=>k==='note'||k==='unit'?text(v):number(v)||text(v));
   if(!list(s.workouts,w=>record(w)&&text(w.title)&&date(w.at)&&list(w.exercises,e=>record(e)&&text(e.title)&&[undefined,'strength','cardio','custom'].includes(e.kind)&&list(e.sets,set))&&unique(w.exercises))||!unique(s.workouts))fail();
   if(!list(s.advice,a=>record(a)&&text(a.title)&&text(a.text)&&text(a.category))||!unique(s.advice))fail();
@@ -54,7 +54,21 @@ P.validateBackup = file => {
     const t=s.trainer;
     if(!object(t)||!text(t.scope)||!text(t.subject)||!list(t.ids,id=>text(id)&&!!P.material(id))||!Number.isInteger(t.index)||t.index<0||t.index>t.ids.length||!list(t.results,n=>[0,1,2,3].includes(n))||!text(t.note)||typeof t.revealed!=='boolean'||![null,0,1,2,3].includes(t.grade))fail();
   }
-  const state=Object.fromEntries(Object.keys(P.seed()).map(key=>[key,structuredClone(s[key])]));
+  if(s.journal!==undefined){
+    const j=s.journal;
+    const journalItem=t=>record(t)&&(t.kind==='separator'||([undefined,'task'].includes(t.kind)&&text(t.title)&&typeof t.done==='boolean'))&&
+      (t.templateId===undefined||(text(t.templateId)&&/^[a-zA-Z0-9_-]+$/.test(t.templateId)));
+    if(!object(j)||!object(j.days)||!object(j.weeks))fail();
+    if(j.template!==undefined&&(!list(j.template,journalItem)||!unique(j.template)))fail();
+    for(const [day,entry] of Object.entries(j.days)){
+      if(!P.validJournalDate(day)||!object(entry)||!text(entry.text)||!text(entry.bedtime)||!text(entry.wake)||!list(entry.tasks,journalItem)||!unique(entry.tasks))fail();
+      for(const field of ['sleep','progress'])if(entry[field]!==''&&(!Number.isFinite(Number(entry[field]))||Number(entry[field])<1||Number(entry[field])>5))fail();
+    }
+    if(!Object.entries(j.weeks).every(([day,entry])=>P.validJournalDate(day)&&object(entry)&&text(entry.text)))fail();
+  }
+  const seed=P.seed();
+  const state=Object.fromEntries(Object.keys(seed).map(key=>[key,structuredClone(s[key]===undefined?seed[key]:s[key])]));
+  state.journal.template ||= [];
   for(const slot of Object.values(state.timers))if(slot)slot.since=null;
   return state;
 };

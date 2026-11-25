@@ -1,4 +1,4 @@
-# Разработка StudyQueues
+# Разработка Study Studio
 
 ## Окружение
 
@@ -14,6 +14,8 @@ py -3.12 -m venv .venv
 
 | Модуль | Назначение |
 | --- | --- |
+| `studio_window.py`, `studio_web/` | Настольный интерфейс Studio и локальный мост Qt. |
+| `studio_store.py`, `studio_service.py` | SQLite, история и учёт занятий Studio. |
 | `learning_store.py`, `learning_service.py` | Учебные данные, ручные статусы, проверки, время и восстановление. |
 | `learning_window.py`, `learning_web/` | Нативное учебное окно, QWebChannel и локальный HTML-интерфейс. |
 | `queue_store.py` | Чтение Markdown, точечные правки, резервные копии и конфликты. |

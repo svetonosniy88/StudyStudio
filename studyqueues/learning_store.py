@@ -37,7 +37,7 @@ class LearningStore:
         self.db.execute('PRAGMA journal_mode=WAL')
         self.db.execute('PRAGMA synchronous=FULL')
         version = self.db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (0, 1, 2):
+        if version not in (0, 1, 2, 3):
             self.db.close()
             raise ValueError('Версия учебной базы новее приложения. Файл не изменён.')
         self.db.executescript('''

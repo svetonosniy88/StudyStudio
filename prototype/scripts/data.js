@@ -2,7 +2,7 @@
 const P = {
   actions: {}, forms: {}, views: {},
   modules: [
-    ['study', 'Учёба'], ['work', 'Свободная работа'], ['workout', 'Тренировки'],
+    ['study', 'Строгий режим'], ['work', 'Свободный режим'], ['journal', 'Журнал'], ['workout', 'Тренировки'],
     ['meditation', 'Медитация'], ['advice', 'Советы'], ['analytics', 'Аналитика'],
   ],
   subjects: [
@@ -45,6 +45,8 @@ const iconPaths = {
   meditation:'<path d="M2 15c4-5 7-5 10 0s6 5 10 0M2 10c4-5 7-5 10 0s6 5 10 0"/>',
   advice:'<path d="M6 3h12v18l-6-4-6 4zM9 8h6m-6 4h6"/>',
   analytics:'<path d="M4 3v17h17M8 15l4-5 4 2 5-7"/>',
+  journal:'<path d="M7 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Zm0 0v18M10 8h6m-6 4h6m-6 4h4"/>',
+  manual:'<path d="m5 16-1 4 4-1L19 8l-3-3Zm9-9 3 3"/>',
   back:'<path d="m14 6-6 6 6 6m-6-6h13"/>', next:'<path d="m10 6 6 6-6 6m6-6H3"/>',
   down:'<path d="m6 9 6 6 6-6"/>', arrow:'<path d="M6 18 18 6M8 6h10v10"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>', plus:'<path d="M12 5v14M5 12h14"/>',
@@ -63,7 +65,7 @@ const examples = [
 ];
 
 P.seed = () => {
-  const session = (kind,id,days,seconds,label,subject) => ({kind,id,at:P.dateAgo(days),seconds,label,subject});
+  const session = (kind,id,days,seconds,label,subject) => ({kind,id,at:P.dateAgo(days),seconds,label,subject,...(['study','work'].includes(kind)?{density:3}:{} )});
   const workout = (id,days,weight) => ({id,at:P.dateAgo(days,18),title:'Зал',exercises:[
     {id:'press',title:'Жим лёжа',sets:[{weight,reps:8,note:''},{weight,reps:7,note:''},{weight,reps:6,note:''}]},
     {id:'row',title:'Горизонтальная тяга',sets:[{weight:32.5,reps:12,note:''},{weight:35,reps:10,note:''}]},
@@ -72,7 +74,7 @@ P.seed = () => {
     marks:{'demo-limit':{level:1,secured:false},'demo-probability':{level:2,secured:true},'demo-reference':{level:1,secured:false}},
     openTopics:{}, readerTabs:{}, positions:{}, recommendations:{},
     attempts:[{id:'example-check',material:'demo-limit',grade:1,note:'Сформулировать порядок кванторов без подсказки.',at:P.dateAgo(2)}],
-    trainer:null, advice:structuredClone(examples),
+    trainer:null, advice:structuredClone(examples), journal:{days:{},weeks:{}},
     tasks:[{id:'plan',title:'Подготовить черновик проекта',done:false},{id:'sources',title:'Разобрать список источников',done:false},{id:'review',title:'Проверить заметки после встречи',done:true}],
     selectedTask:'plan', workoutId:'workout-now', meditationMinutes:10,
     workouts:[workout('workout-now',0,50),workout('workout-last',4,47.5),workout('workout-older',11,45),workout('workout-old',19,42.5)],

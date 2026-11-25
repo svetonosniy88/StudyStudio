@@ -9,7 +9,7 @@ from . import accounting
 
 DOMAINS = {'tasks': 'studio_tasks', 'workouts': 'studio_workouts', 'advice': 'studio_advice'}
 PREFS = ('openTopics', 'readerTabs', 'positions', 'recommendations', 'trainer', 'singleCheck', 'selectedTask',
-         'workoutId', 'meditationMinutes', 'analytics', 'formDrafts', 'route', 'dialogDraft')
+         'workoutId', 'meditationMinutes', 'analytics', 'formDrafts', 'route', 'dialogDraft', 'diaryDrafts')
 
 
 def ident(value):
@@ -35,6 +35,62 @@ def date(value):
     if result.tzinfo is None:
         raise ValueError('В дате отсутствует часовой пояс.')
     return value
+
+
+def diary_date(value):
+    if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        raise ValueError('Некорректная дата журнала.')
+    datetime.strptime(value, '%Y-%m-%d')
+    return value
+
+
+def local_day(value):
+    return datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone().date().isoformat()
+
+
+def work_coefficient(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 1 <= value <= 5:
+        raise ValueError('Введите плотность от 1 до 5.')
+    factors = (.5, .8, 1, 1.4, 2)
+    lower = int(value)-1
+    return factors[lower] if lower == 4 else factors[lower]+(value-int(value))*(factors[lower+1]-factors[lower])
+
+
+def validate_diary(journal):
+    if not isinstance(journal, dict) or set(journal)-{'days', 'weeks', 'template'}:
+        raise ValueError('Некорректные данные журнала.')
+    def items(rows):
+        if not isinstance(rows, list) or len(rows)>10000:
+            raise ValueError('Слишком много задач дня.')
+        seen=set()
+        for row in rows:
+            key=ident(row['id'])
+            if key in seen:raise ValueError('Повтор задачи дня.')
+            seen.add(key)
+            if row.get('kind')!='separator':
+                if row.get('kind') not in (None, 'task') or type(row['done']) is not bool:
+                    raise ValueError('Некорректная задача дня.')
+                text(row['title'],500,False)
+            if 'templateId' in row:ident(row['templateId'])
+    for kind in ('days','weeks'):
+        records=journal.get(kind)
+        if not isinstance(records,dict) or len(records)>50000:raise ValueError('Некорректные записи журнала.')
+        for day,entry in records.items():
+            diary_date(day)
+            if not isinstance(entry,dict):raise ValueError('Некорректная запись дня.')
+            text(entry['text'],1_000_000)
+            if kind=='weeks':
+                if datetime.fromisoformat(day).weekday()!=0:raise ValueError('Неделя должна начинаться с понедельника.')
+                continue
+            for field in ('sleep','progress'):
+                rating=entry[field]
+                if rating!='' and (isinstance(rating,bool) or str(rating) not in ('1','2','3','4','5')):
+                    raise ValueError('Оценка должна быть целым числом от 1 до 5.')
+            for field in ('bedtime','wake'):
+                if not isinstance(entry[field],str) or (entry[field] and not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',entry[field])):
+                    raise ValueError('Некорректное время сна.')
+            items(entry['tasks'])
+    items(journal.get('template',[]))
 
 
 def validate_rows(domain, rows):
@@ -101,6 +157,15 @@ class StudioStore(LearningStore):
                 PRAGMA user_version=2;
                 COMMIT;
             ''')
+        if version < 3:
+            self.backup(self.directory / 'before-studio-v3.sqlite3')
+            self.db.executescript('''
+                BEGIN IMMEDIATE;
+                CREATE TABLE studio_diary_days(day TEXT PRIMARY KEY, payload TEXT NOT NULL);
+                CREATE TABLE studio_diary_weeks(day TEXT PRIMARY KEY, payload TEXT NOT NULL);
+                PRAGMA user_version=3;
+                COMMIT;
+            ''')
 
     def pref(self, key, default=None):
         row = self.db.execute('SELECT payload FROM studio_ui WHERE key=?', (key,)).fetchone()
@@ -136,11 +201,15 @@ class StudioStore(LearningStore):
             record = json.loads(row['payload'])
             events.append(dict(id=row['id'], kind='study', subject=row['subject_id'],
                                label=row['subject_name'],
+                               startedAt=record['started_at'],
                                at=record.get('ended_at') or record['started_at'],
                                seconds=max(0, record['active_seconds']-accounting.duration(corrections.get(row['id'], []))),
                                note=row['note']))
         for row in self.db.execute('SELECT payload FROM studio_activity WHERE active=0'+suffix, args):
-            events.append(json.loads(row[0])['event'])
+            payload=json.loads(row[0])
+            event=payload['event']
+            event.setdefault('startedAt',payload.get('record',{}).get('started_at',event['at']))
+            events.append(event)
         overrides = {r['id']: r for r in self.db.execute('SELECT * FROM studio_journal'+(' WHERE id=?' if args else ''), args)}
         result = []
         for event in events:
@@ -149,6 +218,10 @@ class StudioStore(LearningStore):
                 if override['hidden'] and not include_hidden:
                     continue
                 event = {**event, **json.loads(override['patch'])}
+            if event['kind'] in ('study','work','manual'):
+                event.setdefault('journalDate',local_day(event.get('startedAt') or event['at']))
+                event.setdefault('density',3)
+                event['workScore']=event['seconds']/60*work_coefficient(event['density'])
             result.append(event)
         return sorted(result, key=lambda e: datetime.fromisoformat(e['at'].replace('Z','+00:00')), reverse=True)
 
@@ -163,15 +236,19 @@ class StudioStore(LearningStore):
                               for r in self.db.execute('SELECT * FROM checks ORDER BY at DESC,rowid DESC')]
         result['sessions'] = self.history()
         result['timers'] = {'study':None, 'work':None, 'meditation':None}
+        result['journal']={kind:{r['day']:json.loads(r['payload']) for r in self.db.execute(f'SELECT * FROM studio_diary_{kind}')}
+                           for kind in ('days','weeks')}
+        result['journal']['template']=self.pref('diaryTemplate',[])
         return result
 
-    def save_changes(self, changes):
+    def save_changes(self, changes, known_sessions=None):
         """Write only changed domains; UI state cannot overwrite timer records."""
-        if not isinstance(changes, dict) or set(changes)-set(DOMAINS)-set(PREFS)-{'marks','attempts','sessions'}:
+        if not isinstance(changes, dict) or set(changes)-set(DOMAINS)-set(PREFS)-{'marks','attempts','sessions','journal'}:
             raise ValueError('Неизвестный раздел данных.')
         for domain in DOMAINS:
             if domain in changes:
                 validate_rows(domain, changes[domain])
+        if 'journal' in changes:validate_diary(changes['journal'])
         if 'meditationMinutes' in changes and changes['meditationMinutes'] not in (1,5,10,15,20,30):
             raise ValueError('Неизвестная длительность медитации.')
         if 'analytics' in changes:
@@ -181,7 +258,7 @@ class StudioStore(LearningStore):
         for key in ('selectedTask','workoutId'):
             if changes.get(key) is not None:
                 ident(changes[key])
-        for key in ('openTopics','readerTabs','positions','recommendations','formDrafts'):
+        for key in ('openTopics','readerTabs','positions','recommendations','formDrafts','diaryDrafts'):
             if key in changes and not isinstance(changes[key],dict):
                 raise ValueError('Некорректное состояние интерфейса.')
         if changes.get('route') is not None:
@@ -210,16 +287,28 @@ class StudioStore(LearningStore):
             if old and (old['material_id'],old['grade'],old['note'],old['at']) != (attempt['material'],GRADES[attempt['grade']],attempt['note'],attempt['at']):
                 raise ValueError('Уже сохранённая проверка не может быть перезаписана.')
         if 'sessions' in changes:
+            if known_sessions is not None:
+                if not isinstance(known_sessions,list):raise ValueError('Некорректная версия истории.')
+                known_sessions={ident(key) for key in known_sessions}
             history = {e['id']:e for e in self.history(True)}
+            if not isinstance(changes['sessions'],list):raise ValueError('Некорректная история.')
             ids = set()
+            manual=[]
             for event in changes['sessions']:
                 key = ident(event['id'])
-                if key in ids or key not in history:
+                if key in ids:
                     raise ValueError('Неизвестное занятие.')
                 ids.add(key)
                 number(event['seconds']); date(event['at']); text(event.get('note',''))
-                if event['kind'] != history[key]['kind']:
+                if key not in history:
+                    if event['kind']!='manual' or event['seconds']<=0 or self.db.execute('SELECT 1 FROM sessions WHERE id=? UNION ALL SELECT 1 FROM studio_activity WHERE id=?',(key,key)).fetchone():
+                        raise ValueError('Неизвестное занятие.')
+                    manual.append(event)
+                elif event['kind'] != history[key]['kind']:
                     raise ValueError('Нельзя менять режим завершённого занятия.')
+                if 'label' in event:text(event['label'],500,False)
+                if 'journalDate' in event:diary_date(event['journalDate'])
+                if 'density' in event:work_coefficient(event['density'])
         # Validate before entering transaction; no nested store context managers here.
         with self.db:
             for domain, table in DOMAINS.items():
@@ -235,6 +324,16 @@ class StudioStore(LearningStore):
             for key in PREFS:
                 if key in changes:
                     self.put_pref(key, changes[key])
+            if 'journal' in changes:
+                journal=changes['journal']
+                for kind in ('days','weeks'):
+                    rows=journal[kind]
+                    table='studio_diary_'+kind
+                    for old in self.db.execute(f'SELECT day FROM {table}').fetchall():
+                        if old[0] not in rows:self.db.execute(f'DELETE FROM {table} WHERE day=?',(old[0],))
+                    self.db.executemany(f'INSERT INTO {table} VALUES (?,?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload WHERE payload<>excluded.payload',
+                                        [(day,encoded(entry)) for day,entry in rows.items()])
+                self.put_pref('diaryTemplate',journal.get('template',[]))
             active = self.active() if marks or attempts else None
             for key, value in marks.items():
                 material = self.material(key)
@@ -251,10 +350,20 @@ class StudioStore(LearningStore):
                 self.db.execute('INSERT OR IGNORE INTO checks VALUES (?,?,?,?,?,?)',
                                 (a['id'],a['material'],session_id,GRADES[a['grade']],a['note'],a['at']))
             if 'sessions' in changes:
+                for event in manual:
+                    saved={k:event[k] for k in ('id','kind','at','seconds','label','journalDate','density','note') if k in event}
+                    saved.setdefault('label','Продуктивная деятельность')
+                    self.db.execute('INSERT INTO studio_activity VALUES (?,?,?,0)',(event['id'],'manual',encoded({'event':saved})))
                 visible = {e['id']:e for e in changes['sessions']}
                 for key, original in history.items():
                     event = visible.get(key)
-                    patch = {} if event is None else {k:event[k] for k in ('at','seconds','note') if k in event}
+                    # A clock may finish while the browser's save is in flight.
+                    if event is None and known_sessions is not None and key not in known_sessions:
+                        continue
+                    fields=('at','seconds','note','label')+ (('density','journalDate') if original['kind'] in ('study','work','manual') else ())
+                    patch = {} if event is None else {k:event[k] for k in fields if k in event}
+                    if event:
+                        patch.update({k:original[k] for k in ('completedTasks','markedMaterials','checks') if k in original})
                     if event and 'segments' in original:
                         patch['segments'] = resize_segments(original['segments'], event['seconds'])
                     self.db.execute('INSERT INTO studio_journal VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET patch=CASE WHEN excluded.hidden=1 THEN studio_journal.patch ELSE excluded.patch END,hidden=excluded.hidden',

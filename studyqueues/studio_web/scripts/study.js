@@ -50,13 +50,13 @@ P.subjectRecommendation = subject => {
   return '<aside class="surface pad hint-card"><h3>Сейчас можно</h3><p>'+P.esc(rec.material.title)+'</p>'+P.link(rec.check?'Проверить себя':'Открыть',P.recommendLink(rec),'small')+'</aside>';
 };
 const searchButton = (subject='') => P.button(P.icon('search'),'study-search',subject,'icon-only study-search-button','aria-label="Поиск материалов" title="Поиск материалов"');
-P.views.study = () => `<section class="page study-page"><header class="page-head"><h1 tabindex="-1">Учёба</h1><div class="study-header-actions">${searchButton()}${P.link(P.icon('cards')+'Карточный тренажёр',P.path('study','cards'),'trainer-entry')}</div></header><div class="subject-grid">${P.subjects.map(s=>{
+P.views.study = () => `<section class="page study-page"><header class="page-head"><h1 tabindex="-1">Строгий режим</h1><div class="study-header-actions">${searchButton()}${P.link(P.icon('cards')+'Карточный тренажёр',P.path('study','cards'),'trainer-entry')}</div></header><div class="subject-grid">${P.subjects.map(s=>{
   const items=P.items(s.id);
-  return `<a href="${P.path('study',s.id)}" class="surface subject-tile" style="--subject:${s.color}"><span class="symbol" aria-hidden="true">${s.symbol}</span><h2>${P.esc(s.title)}</h2><div class="subject-metrics"><span>Теория <b>${P.subjectCount(items,'theory').join(' / ')}</b></span><span>Практика <b>${P.subjectCount(items,'practice').join(' / ')}</b></span></div></a>`;
+  return `<a href="${P.path('study',s.id)}" class="glass subject-tile" style="--subject:${s.color}"><span class="symbol" aria-hidden="true">${s.symbol}</span><h2>${P.esc(s.title)}</h2><div class="subject-metrics"><span>Теория <b>${P.subjectCount(items,'theory').join(' / ')}</b></span><span>Практика <b>${P.subjectCount(items,'practice').join(' / ')}</b></span></div></a>`;
 }).join('')}</div>${P.studyRecommendation()}</section>`;
 P.views.catalogue = route => {
   const s=P.subject(route.subject), items=P.items(s.id);
-  const add=`<details class="catalogue-add"><summary class="button icon-only" aria-label="Добавить" title="Добавить">${P.icon('plus')}</summary><div class="catalogue-add-options">${P.button('Тема','edit-topic',s.id,'small quiet')}${P.button('Материал','edit-material',s.id,'small quiet')}</div></details>`;
+  const add=`<details class="catalogue-add"><summary class="button icon-only" aria-label="Добавить" title="Добавить">${P.icon('plus')}</summary><div class="catalogue-add-options popup-list">${P.button('Тема','edit-topic',s.id,'small quiet')}${P.button('Материал','edit-material',s.id,'small quiet')}</div></details>`;
   return `<section class="page study-page"><header class="page-head"><div><h1 tabindex="-1">${P.esc(s.title)}</h1><div class="subject-metrics"><span>Теория <b>${P.subjectCount(items,'theory').join(' / ')}</b></span><span>Практика <b>${P.subjectCount(items,'practice').join(' / ')}</b></span></div></div><div class="study-header-actions">${searchButton(s.id)}${P.link('Карточки',P.path('study',s.id,'cards'))}${add}</div></header><div class="catalogue"><div class="topics">${P.topics.filter(t=>t.subject_id===s.id).map((t,i)=>{
     const rows=items.filter(m=>m.topic_id===t.id);
     return `<details class="surface topic" data-topic="${t.id}" ${(P.state.openTopics[t.id]??i===0)?'open':''}><summary><span class="numeric subtle">${String(i+1).padStart(2,'0')}</span><strong>${P.esc(t.title)}</strong><span class="spacer"></span><span class="subtle">${P.subjectCount(rows,'theory').join('/')} · ${P.subjectCount(rows,'practice').join('/')}</span>${P.icon('down')}</summary><div class="topic-body">${['theory','practice'].map(kind=>`<h3 class="topic-group">${kind==='theory'?'Теория':'Практика'}</h3>${rows.filter(m=>m.kind===kind).map(m=>`<a class="material-link" href="${P.path('study',s.id,'material',m.id)}"><span>${P.esc(m.title)}</span>${P.stateTag(m)}</a>`).join('')}`).join('')}</div></details>`;
@@ -114,7 +114,7 @@ P.views.material = route => {
   const tabs='<div class="reader-tabs" role="tablist" aria-label="Раздел материала">'+labels.map((label,i)=>'<button type="button" role="tab" aria-selected="'+(i===tab)+'" aria-controls="reading-text" data-action="reader-tab" data-value="'+i+'">'+label+'</button>').join('')+'</div>';
   const copy=P.button(P.icon('copy'),'copy-material',m.id,'quiet icon-only reader-copy','aria-label="Скопировать материал" title="Скопировать материал"');
   const levels=P.levels[m.kind];
-  const level='<details class="reader-level" data-level="'+mark.level+'"><summary aria-label="Уровень освоения">'+levels[mark.level]+P.icon('down')+'</summary><div class="reader-level-options">'+levels.map((label,i)=>P.button(label,'reader-level',i,'quiet','aria-pressed="'+(i===mark.level)+'"')).join('')+'</div></details>';
+  const level='<details class="reader-level" data-level="'+mark.level+'"><summary aria-label="Уровень освоения">'+levels[mark.level]+P.icon('down')+'</summary><div class="reader-level-options popup-list">'+levels.map((label,i)=>P.button(label,'reader-level',i,'quiet','aria-pressed="'+(i===mark.level)+'"')).join('')+'</div></details>';
   const count=P.state.attempts.filter(a=>a.material===m.id).length;
   const secure=P.button(P.secureIcon,'secure-material',m.id,'reader-icon reader-secure','aria-pressed="'+mark.secured+'" title="'+(mark.secured?'Снять закрепление':'Закрепить')+'" aria-label="'+(mark.secured?'Снять закрепление':'Закрепить')+'"');
   const history=m.kind==='theory'?P.button(P.historyIcon+'<span class="numeric">'+count+'</span>','material-history',m.id,'reader-icon reader-history','title="История проверок" aria-label="История проверок"'):'';
@@ -180,7 +180,9 @@ P.views.cards = route => {
   P.flip=false;
   return `<section class="page training-page"><header class="page-head"><h1 tabindex="-1">${title}</h1>${run&&!route.single&&run.index<run.ids.length?P.button('Закончить серию','end-training','','quiet'):''}</header>${content}</section>`;
 };
-P.lastTicket = id => Math.max(1,...P.items(id).filter(m=>m.kind==='theory').map(m=>m.number));
+P.lastTicket = id => Math.max(1,...P.items(id)
+  .filter(m=>m.kind==='theory'&&m.topic_id!=='ma-archive-supplement')
+  .map(m=>m.number));
 P.forms.train = ({subject,first,last,mode}) => {
   const items=P.items(subject).filter(m=>m.kind==='theory'&&m.number>=Number(first)&&m.number<=Number(last));
   if(!items.length){P.notify('В этом диапазоне нет билетов.');return;}

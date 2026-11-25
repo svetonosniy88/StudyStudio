@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>StudyQueues</title>
+  <title>Study Studio</title>
   <link rel="icon" type="image/png" href="../app.png">
   <link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="styles/tokens.css">
@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="styles/pages.css">
   <link rel="stylesheet" href="styles/reader.css">
   <link rel="stylesheet" href="styles/journal.css">
+  <link rel="stylesheet" href="styles/diary.css">
   <link rel="stylesheet" href="styles/desktop.css">
   <script defer src="assets/vendor/markdown-it.min.js"></script>
   <script defer src="assets/vendor/katex/katex.min.js"></script>
@@ -22,6 +23,7 @@
   <script defer src="scripts/activities.js"></script>
   <script defer src="scripts/workouts.js"></script>
   <script defer src="scripts/history.js"></script>
+  <script defer src="scripts/journal.js"></script>
   <script defer src="scripts/clock.js"></script>
   <script defer src="qrc:///qtwebchannel/qwebchannel.js"></script>
   <script defer src="scripts/desktop.js"></script>
@@ -29,7 +31,6 @@
 </head>
 <body data-scene="home">
   <div class="scenery" id="scenery" aria-hidden="true"></div>
-  <div class="atmosphere" aria-hidden="true"></div>
   <div class="navigation" id="navigation"></div>
   <div class="window-tools" id="window-tools">
     <button id="fullscreen" class="button quiet icon-only" data-action="toggle-fullscreen" aria-label="Полноэкранный режим" aria-pressed="false" title="Полноэкранный режим (F11)">

@@ -9,13 +9,13 @@ P.clock = (seconds, upward=false) => {
 P.duration = seconds => seconds<60 ? `${Math.round(seconds)} с` : seconds<3600 ? `${Math.round(seconds/60)} мин` : `${Math.floor(seconds/3600)} ч ${Math.floor(seconds/60)%60} мин`;
 P.date = (iso, withTime=false) => new Date(iso).toLocaleDateString('ru-RU', {day:'numeric',month:'short',...(withTime?{hour:'2-digit',minute:'2-digit'}:{})});
 P.dayKey = date => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-P.storageKey = 'studyqueues-design-prototype-20261113-v1';
+P.storageKey = 'studyqueues-journal-prototype-20261120-v1';
 P.state = P.seed();
 try { const raw=localStorage.getItem(P.storageKey); if(raw) P.state={...P.state,...JSON.parse(raw)}; } catch { /* file:// storage may be disabled */ }
 P.save = () => {
   try {localStorage.setItem(P.storageKey,JSON.stringify(P.state));P.storageUnavailable=false;return true;}
   catch {
-    if(!P.storageUnavailable)P.notify?.('Браузер не сохранил изменения. Сохраните копию через «Данные».');
+    if(!P.storageUnavailable)P.notify?.('Не удалось сохранить изменения в браузере.');
     P.storageUnavailable=true;return false;
   }
 };
@@ -84,7 +84,7 @@ P.pause = (kind) => {
 };
 P.run = (kind, attrs={}) => {
   const start = () => {
-    const slot=P.timer(kind) || (P.state.timers[kind]={id:P.uid(),elapsed:0,since:null,limit:null,...attrs});
+    const slot=P.timer(kind) || (P.state.timers[kind]={id:P.uid(),elapsed:0,since:null,limit:null,startedAt:new Date().toISOString(),doneAtStart:P.state.tasks.filter(t=>t.done).map(t=>t.id),marksAtStart:structuredClone(P.state.marks),checksAtStart:P.state.attempts.length,...attrs});
     if(slot.expired||slot.since!==null) return;
     slot.since=Date.now(); P.save(); P.refresh();
   };
@@ -96,8 +96,14 @@ P.run = (kind, attrs={}) => {
 P.finish = kind => {
   const slot=P.timer(kind); if(!slot) return null;
   const seconds=P.elapsed(slot);
-  const item={id:slot.id,kind,at:new Date().toISOString(),seconds,label:slot.label,subject:slot.subject,task:slot.task};
-  if(kind==='work'){item.segments=P.workSegments(slot,seconds);if(item.segments.length>1)item.label='Свободная работа';}
+  const item={id:slot.id,kind,at:new Date().toISOString(),startedAt:slot.startedAt,seconds,label:slot.label,subject:slot.subject,task:slot.task};
+  if(kind==='study'||kind==='work'){
+    item.journalDate=P.journalDate(slot.startedAt||item.at);item.density=3;
+    item.completedTasks=P.state.tasks.filter(t=>t.done&&!(slot.doneAtStart||[]).includes(t.id)).length;
+    item.markedMaterials=Object.entries(P.state.marks).filter(([id,m])=>m.level>(slot.marksAtStart?.[id]?.level||0)).length;
+    item.checks=Math.max(0,P.state.attempts.length-(slot.checksAtStart||0));
+  }
+  if(kind==='work'){item.segments=P.workSegments(slot,seconds);if(item.segments.length>1)item.label='Свободный режим';}
   if(seconds>0) P.state.sessions.unshift(item);
   P.state.timers[kind]=null; P.save();
   return item;

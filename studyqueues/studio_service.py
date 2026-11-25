@@ -4,7 +4,7 @@ import json
 
 from .session import Session
 from .learning_store import encoded, stamp
-from .studio_store import number, resize_segments
+from .studio_store import number, resize_segments, local_day
 
 
 class StudioService:
@@ -28,6 +28,9 @@ class StudioService:
             self.clocks['study']=(Session.restore(record,**self.args),dict(subject=active['subject_id'],label=store.db.execute('SELECT name FROM subjects WHERE id=?',(active['subject_id'],)).fetchone()[0],offset=-sum(b-a for a,b in store.excluded(active['id']))))
         self.checkpoint()
 
+    def completed_tasks(self):
+        return {row['id'] for row in self.store.db.execute('SELECT id,payload FROM studio_tasks') if json.loads(row['payload'])['done']}
+
     def elapsed(self, session, meta):
         return max(0,session.active_seconds+meta.get('offset',0))
 
@@ -47,7 +50,7 @@ class StudioService:
             db.execute('INSERT INTO sessions VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,active=excluded.active',
                        (s.id,m['subject'],encoded(s.to_dict()),int(active),''))
         else:
-            event=dict(id=s.id,kind=kind,at=s.ended_at or s.started_at,seconds=self.elapsed(s,m),label=m['label'],task=m.get('task'))
+            event=dict(id=s.id,kind=kind,at=s.ended_at or s.started_at,startedAt=s.started_at,seconds=self.elapsed(s,m),label=m['label'],task=m.get('task'))
             if kind=='work':event['segments']=resize_segments(m.get('segments',[]),event['seconds'],m.get('task'),m['label'])
             db.execute('INSERT INTO studio_activity VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,active=excluded.active',
                        (s.id,kind,encoded({'record':s.to_dict(),'event':event}),int(active)))
@@ -97,7 +100,7 @@ class StudioService:
         task=json.loads(row[0]) if row else None
         if task and task['done']:task=None
         key=task['id'] if task else None
-        label=task['title'] if task else 'Свободная работа'
+        label=task['title'] if task else 'Свободный режим'
         if m.get('task')!=key or m['label']!=label:
             s.tick()
             m['segments']=resize_segments(m.get('segments',[]),self.elapsed(s,m),m.get('task'),m['label'])
@@ -123,12 +126,12 @@ class StudioService:
             else:
                 attrs=data.get('attrs',{})
                 minutes=100 if kind=='study' else self.store.pref('meditationMinutes',10) if kind=='meditation' else 0
-                m={'label':'Медитация' if kind=='meditation' else 'Свободная работа','offset':0}
+                m={'label':'Медитация' if kind=='meditation' else 'Свободный режим','offset':0}
                 if kind=='study':
                     subject=self.store.db.execute('SELECT id,name FROM subjects WHERE id=?',(attrs.get('subject'),)).fetchone()
                     if not subject:raise ValueError('Выберите дисциплину.')
                     m.update(subject=subject['id'],label=subject['name'])
-                if kind=='work':m.update(task=None,segments=[])
+                if kind=='work':m.update(task=None,segments=[],doneAtStart=list(self.completed_tasks()))
                 s=Session('creative' if kind=='work' else 'university','studio:'+kind,minutes,**self.args)
                 self.clocks[kind]=(s,m)
                 if kind=='work':self.select_task()
@@ -160,7 +163,20 @@ class StudioService:
         s,m=pair
         # Keep the ended object on storage failure; retries cannot accrue more time.
         if not s.ended_at:s.finish()
-        with self.store.db:self._persist(kind,s,m,False)
+        with self.store.db:
+            self._persist(kind,s,m,False)
+            if kind in ('study','work'):
+                row=self.store.db.execute('SELECT patch FROM studio_journal WHERE id=?',(s.id,)).fetchone()
+                patch=json.loads(row[0]) if row else {}
+                patch.update(density=3,journalDate=local_day(s.started_at))
+                if kind=='work':
+                    patch['completedTasks']=len(self.completed_tasks()-set(m.get('doneAtStart',self.completed_tasks())))
+                else:
+                    patch['checks']=self.store.db.execute('SELECT COUNT(*) FROM checks WHERE session_id=?',(s.id,)).fetchone()[0]
+                    marked={row['material_id'] for row in self.store.db.execute("SELECT * FROM events WHERE session_id=? AND kind='mastery'",(s.id,))
+                            if json.loads(row['after_value'])[0]>json.loads(row['before_value'])[0]}
+                    patch['markedMaterials']=len(marked)
+                self.store.db.execute('INSERT INTO studio_journal VALUES (?,?,0) ON CONFLICT(id) DO UPDATE SET patch=excluded.patch',(s.id,encoded(patch)))
         del self.clocks[kind]
         return self.store.history(event_id=s.id)[0]
 

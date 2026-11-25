@@ -5,6 +5,11 @@ P.parseRoute = hash => {
   let bits;
   try {bits=hash.replace(/^#\/?/,'').split('/').filter(Boolean).map(decodeURIComponent);}catch{bits=[];}
   const [scene,id,mode,item]=bits;
+  if(scene==='journal'){
+    const day=P.validJournalDate(mode)?mode:P.journalDate();
+    const period=id==='week'?'week':'day',path=P.path(scene,period,day);
+    return {scene,view:'journal',period,day,base:path,path,parent:P.path()};
+  }
   if(scene==='study') {
     const s=P.subject(id);
     if(s&&mode==='material'&&P.material(item)&&P.owner(P.material(item))===id)
@@ -24,8 +29,8 @@ P.parseRoute = hash => {
 };
 
 P.views.home = () => {
-  const entries=P.modules.map(([id,title],i)=>`<a class="entrance ${i<2?'large':'short'}" data-module="${id}" href="${P.path(id)}"><span class="entrance-mark">${P.icon(id)}</span><span class="entrance-title">${title}</span></a>`);
-  return `<section class="home" aria-label="Главная"><div class="entrances main">${entries.slice(0,2).join('')}</div><div class="entrances other">${entries.slice(2).join('')}</div></section>`;
+  const entries=P.modules.map(([id,title],i)=>`<a class="entrance ${i<3?'large':'short'}" data-module="${id}" href="${P.path(id)}"><span class="entrance-mark">${P.icon(id)}</span><span class="entrance-title">${title}</span></a>`);
+  return `<section class="home" aria-label="Главная"><div class="entrances main">${entries.slice(0,3).join('')}</div><div class="entrances other">${entries.slice(3).join('')}</div></section>`;
 };
 
 P.sceneImages={};
@@ -47,24 +52,27 @@ P.scene = scene => {
   }
 
   image.decode().then(()=>{
-    if(P.currentScene!==scene)return;
+    if(P.currentScene!==scene||P.paintedScene===scene)return;
     const previous=P.sceneImages[P.paintedScene];
+    const animate=previous&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
     P.paintedScene=scene;
-    clearTimeout(P.sceneTimeout);
+    P.sceneAnimation?.cancel();
     for(const img of Object.values(P.sceneImages)){
-      img.toggleAttribute('data-outgoing',img===previous&&img!==image);
+      img.toggleAttribute('data-outgoing',Boolean(animate&&img===previous));
       img.toggleAttribute('data-active',img===image);
     }
-    if(previous&&previous!==image){
-      const delay=parseFloat(getComputedStyle(image).transitionDuration)*1000;
-      P.sceneTimeout=setTimeout(()=>previous.removeAttribute('data-outgoing'),delay);
+    if(animate){
+      const time=getComputedStyle(image).getPropertyValue('--scene-motion').trim();
+      const duration=parseFloat(time)*(time.endsWith('ms')?1:1000);
+      P.sceneAnimation=image.animate([{opacity:0},{opacity:1}],{duration,easing:'ease'});
+      P.sceneAnimation.onfinish=()=>previous.removeAttribute('data-outgoing');
     }
   }).catch(()=>{});
 };
 
 P.refreshChrome = () => {
   const r=P.route;
-  P.$('navigation').innerHTML=r.scene==='home'?'':`<div class="nav-cluster"><button type="button" class="nav-control" data-action="back" title="Удерживайте, чтобы перейти на главную" aria-label="${r.parent===P.path()?'На главную':'Назад'}">${P.icon('back')} ${r.parent===P.path()?'На главную':'Назад'}</button>${r.parent!==P.path()?`<a class="nav-control" href="${P.path()}">${P.icon('home')} Главная</a>`:''}</div>`;
+  P.$('navigation').innerHTML=r.scene==='home'?'':`<div class="nav-cluster"><button type="button" class="nav-control" data-action="back">${P.icon('back')} ${r.parent===P.path()?'На главную':'Назад'}</button>${r.parent!==P.path()?`<a class="nav-control" href="${P.path()}">${P.icon('home')} Главная</a>`:''}</div>`;
   P.renderClock();
   P.syncLayer();
 };
@@ -130,6 +138,8 @@ P.render = (route,options={}) => {
       const animation=sheet.getAnimations().find(animation=>animation.animationName==='reader-leave');
       if(animation) animation.finished.then(remove,remove);
       else remove();
+    } else if(layer.firstElementChild.matches('.dialog-layer')){
+      P.dismissPanel(layer.firstElementChild);
     } else layer.replaceChildren();
   }
   P.refreshChrome();
@@ -183,7 +193,6 @@ P.moveMaterial = direction => {
 document.addEventListener('click',event=>{
   const action=event.target.closest('[data-action]');
   if(action&&!action.disabled&&action.dataset.action) {
-    if(action.dataset.action==='back'&&P.holdFired){P.holdFired=false;return;}
     const addMenu=action.closest('.catalogue-add');
     if(addMenu){addMenu.open=false;addMenu.querySelector('summary').focus({preventScroll:true});}
     P.actions[action.dataset.action]?.(action.dataset.value,action,event);return;
@@ -214,19 +223,17 @@ document.addEventListener('keydown',event=>{
     event.preventDefault();P.moveMaterial(event.key==='ArrowRight'?1:-1);
   }
 });
-let hold, gesture;
+let gesture;
 document.addEventListener('pointerdown',event=>{
   if(event.button!==0)return;
   const addMenu=document.querySelector('.catalogue-add[open]');
   if(addMenu&&!addMenu.contains(event.target))addMenu.open=false;
-  if(event.target.closest('[data-action="back"]')) {P.holdFired=false;hold=setTimeout(()=>{P.holdFired=true;P.go(P.path());},650);}
   if(event.pointerType!=='mouse'&&P.route.material&&event.target.closest('[data-sheet-scroll]')&&!event.target.closest('button,a,input,select,textarea')) gesture={x:event.clientX,y:event.clientY};
 });
 document.addEventListener('pointerup',event=>{
-  clearTimeout(hold);
   if(gesture){const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;if(Math.abs(dx)>70&&Math.abs(dx)>1.6*Math.abs(dy))P.moveMaterial(dx<0?1:-1);gesture=null;}
 });
-document.addEventListener('pointercancel',()=>{clearTimeout(hold);gesture=null;});
+document.addEventListener('pointercancel',()=>{gesture=null;});
 window.addEventListener('hashchange',P.navigate);
 window.addEventListener('popstate',P.navigate);
 window.addEventListener('pagehide',P.collect);

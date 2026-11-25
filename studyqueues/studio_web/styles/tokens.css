@@ -12,7 +12,11 @@
   --danger: #ffb7b2;
   --line: #b1cddd35;
   --line-bright: #d5e8f16b;
-  --glass: #243f4b65;
+  --glass: #243f4b52;
+  --glass-light-blur: blur(7px);
+  --glass-dense: #203b499e;
+  --glass-blur: blur(17px);
+  --control-fill: #192e3dbd;
   --surface: #172630;
   --reading: #111f2b;
   --reading-text: #d8e4eb;

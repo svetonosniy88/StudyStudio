@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 import sqlite3
 
-from .studio_store import StudioStore, DOMAINS, validate_rows
+from .studio_store import StudioStore, DOMAINS, validate_rows, validate_diary
 from .studio_service import StudioService
 
 
@@ -16,7 +16,7 @@ def prepare_restore(source,directory):
     target=Path(directory)/'learning.sqlite3'
     with closing(sqlite3.connect(source.as_uri()+'?mode=ro',uri=True,timeout=2)) as src:
         version=src.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (1,2):raise ValueError('Неподдерживаемая версия резервной копии.')
+        if version not in (1,2,3):raise ValueError('Неподдерживаемая версия резервной копии.')
         if src.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('Повреждённая резервная копия.')
         with closing(sqlite3.connect(target)) as dest:src.backup(dest)
     candidate=StudioStore(directory)
@@ -24,6 +24,7 @@ def prepare_restore(source,directory):
         if candidate.db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('Нарушены связи в резервной копии.')
         state=candidate.state()
         for domain in DOMAINS:validate_rows(domain,state[domain])
+        validate_diary(state['journal'])
         service=StudioService(candidate);service.close()
         with candidate.db:candidate.put_pref('initialized',True)
         candidate.db.execute('PRAGMA wal_checkpoint(TRUNCATE)')

@@ -42,7 +42,7 @@ def run(output):
         wait(window.isMaximized)
         window.showNormal()
         QTest.qWait(700);capture(window,output/'home.png')
-        for route in ('study','work','workout','meditation','advice','analytics'):
+        for route in ('study','work','journal','workout','meditation','advice','analytics'):
             js(window,"(P.go(P.path('"+route+"')),true)")
             assert js(window,'P.route.scene')==route
             assert js(window,"!document.querySelector('[data-action=data-settings]')")
@@ -93,10 +93,23 @@ def run(output):
             return frame.toImage().pixelColor(round(middle['x']*scale),round(middle['y']*scale)).name()=='#111f2b'
         wait(reader_painted,5)
         js(window,"(document.querySelector('.sheet').getAnimations()[0].finish(),true)")
-        QTest.qWait(900);capture(window,output/'reader.png')
         rect=js(window,"(()=>{const r=document.querySelector('.sheet-scroll').getBoundingClientRect();return {x:r.x+24,y:r.y+24};})()")
-        shot=window.grab();scale=shot.devicePixelRatio()
-        assert shot.toImage().pixelColor(round(rect['x']*scale),round(rect['y']*scale)).name()=='#111f2b','Reader foreground is invisible'
+        def reader_settled():
+            shot=window.grab();scale=shot.devicePixelRatio()
+            return shot.toImage().pixelColor(round(rect['x']*scale),round(rect['y']*scale)).name()=='#111f2b'
+        wait(reader_settled,5)
+        capture(window,output/'reader.png')
+        normal_size=window.size()
+        window.resize(780,800)
+        wait(lambda:js(window,'innerWidth')==780)
+        assert js(window,"""(()=>{
+          const box=selector=>document.querySelector(selector).getBoundingClientRect();
+          const left=box('.reader-history'), right=box('.reader-check'), hide=box('.sheet-dismiss');
+          return !!document.querySelector('.reader-related') && left.right<right.left &&
+            hide.top>=Math.max(left.bottom,right.bottom);
+        })()"""),'Reader footer controls overlap at 780 px'
+        window.resize(normal_size)
+        wait(lambda:js(window,'innerWidth')>960)
         assert js(window,"document.querySelectorAll('.katex').length")>0
         assert js(window,"""(()=>{
           const clock=document.querySelector('.side-clock'), panel=clock.querySelector('.clock-pop');
@@ -114,7 +127,10 @@ def run(output):
         async_js(window,"""const ids=P.items('math').filter(m=>m.kind==='theory').map(m=>m.id);
           P.state.trainer={scope:'#/study/cards',subject:'math',mode:'random',ids,index:1,revealed:false,grade:null,note:'',results:[0]};
           await P.flush();
-          document.querySelector('.reader-check').click();P.actions['reveal-card']();P.actions['grade-card']('1');
+          document.querySelector('.reader-check').click();P.actions['reveal-card']();
+          if(!document.querySelector('.flash-face.answer h2').getAnimations().some(a=>a.animationName==='answer-in'))
+            throw Error('Missing answer transition');
+          P.actions['grade-card']('1');
           const note=document.querySelector('[data-attempt-note]');note.value='Desktop note';note.dispatchEvent(new Event('input',{bubbles:true}));
           P.actions['save-attempt']();await P.flush()""")
         assert window.store.state()['attempts'][0]['note']=='Desktop note'
@@ -151,11 +167,74 @@ def run(output):
         async_js(window,"await P.actions['finish-meditation']();P.go(P.path('work'));await P.actions['stop-work']()")
         assert not window.timer.isActive()
         assert any(e['kind']=='work' for e in window.store.history())
-        async_js(window,"P.go(P.path('workout'));P.actions['new-workout']();P.forms.exercise({title:'Бег',kind:'cardio'});P.workout().exercises[0].sets[0].distance=2.5;P.save();await P.flush()")
+        # The production journal shares native sessions, SQLite and the save queue.
+        async_js(window,"""const form=document.querySelector('[data-form=session-density]');
+          if(!form)throw Error('Missing density summary');
+          form.elements.density.value='3,7';form.elements.density.dispatchEvent(new Event('input',{bubbles:true}));
+          form.requestSubmit();await P.flush();P.go(P.path('journal','day',P.journalDate()));
+          const note=document.querySelector('[data-journal-text]');note.value='Native journal reflection';note.dispatchEvent(new Event('input',{bubbles:true}));
+          document.querySelector('[data-day-field=sleep]').value='4';document.querySelector('[data-day-field=sleep]').dispatchEvent(new Event('input',{bubbles:true}));
+          document.querySelector('[data-action=diary-task-new]').click();
+          const task=document.querySelector('[data-form=diary-task]');task.elements.title.value='Day task';task.requestSubmit();
+          await P.flush()""")
+        day=js(window,'P.route.day')
+        assert window.store.state()['journal']['days'][day]['text']=='Native journal reflection'
+        assert window.store.state()['journal']['days'][day]['tasks'][0]['title']=='Day task'
+        assert any(e['kind']=='work' and e['density']==3.7 for e in window.store.history())
+        assert js(window,"document.querySelectorAll('.calendar-day').length")==42
+        async_js(window,"""P.actions['diary-template']();
+          const add=()=>document.querySelector('.diary-template [data-action=diary-task-new]').click();
+          add();let form=document.querySelector('.diary-template [data-form=diary-task]');form.elements.title.value='Morning task';form.requestSubmit();
+          document.querySelector('.diary-template [data-action=diary-separator-add]').click();add();form=document.querySelector('.diary-template [data-form=diary-task]');form.elements.title.value='Evening task';form.requestSubmit();
+          P.actions['diary-template-apply']();P.actions['diary-template']();P.actions['diary-template-apply']();await P.flush()""")
+        assert len(window.store.state()['journal']['template'])==3
+        assert len(window.store.state()['journal']['days'][day]['tasks'])==4
+        async_js(window,"""const list=document.querySelector('[data-diary-list]'),row=list.lastElementChild,b=row.getBoundingClientRect(),first=list.firstElementChild.getBoundingClientRect();
+          row.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:81,clientX:b.left+100,clientY:b.top+12}));
+          document.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,cancelable:true,pointerId:81,clientX:b.left+100,clientY:first.top-5}));
+          document.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:81}));await P.flush()""")
+        assert window.store.state()['journal']['days'][day]['tasks'][0]['title']=='Evening task'
+        QTest.qWait(20)
+        async_js(window,"""P.actions['journal-session']('');let form=document.querySelector('[data-form=journal-session]');
+          if(form.elements.day)throw Error('Unexpected date field');
+          form.elements.minutes.value='30';form.elements.density.value='3,7';form.elements.label.value='External learning';
+          form.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();await P.flush()""")
+        manual=next(e for e in window.store.history() if e['kind']=='manual')
+        assert manual['journalDate']==day and abs(manual['workScore']-38.4)<.00001
+        async_js(window,"P.actions['journal-session-delete']('"+manual['id']+"');await P.flush();P.actions['undo-action']();await P.flush()")
+        assert any(e['id']==manual['id'] for e in window.store.history())
+        async_js(window,"""P.go(P.path('journal','week',P.route.day));
+          const input=document.querySelector('[data-journal-text]');input.value='Native week';input.dispatchEvent(new Event('input',{bubbles:true}));
+          const original=P.native;P.native=async(name,data)=>{if(name==='copy-text'){window.copiedJournal=data.text;return;}return original(name,data);};
+          await P.actions['journal-copy']('',document.querySelector('[data-action=journal-copy]'));P.native=original;await P.flush()""")
+        assert js(window,"window.copiedJournal.includes('Native week') && window.copiedJournal.includes('Native journal reflection') && window.copiedJournal.includes('External learning')")
+        QTest.qWait(500);capture(window,output/'journal.png')
+
+        async_js(window,"""P.go(P.path('workout'));
+          document.querySelector('.day-list button:last-child').click();
+          document.querySelector('[data-action=new-workout]').click();
+          const dateField=()=>document.querySelector('[data-workout-date]');
+          const selectedFirst=()=>document.querySelector('.day-list button').dataset.value===P.workout().id;
+          if(dateField().value!==P.journalDate()||!selectedFirst())throw Error('Дата или позиция новой тренировки');
+          const today=dateField().value;
+          for(const date of ['2020-01-02',today]){
+            dateField().value=date;dateField().dispatchEvent(new Event('change',{bubbles:true}));
+            if(P.journalDate(P.workout().at)!==date||selectedFirst()!==(date===today))throw Error('Смена даты тренировки');
+          }
+          P.forms.exercise({title:'Бег',kind:'cardio'});
+          for(let i=0;i<3;i++)document.querySelector('[data-action=add-set]').click();
+          const first=document.querySelector('[data-set-field=distance]'); first.focus();first.value='2.5';
+          first.dispatchEvent(new Event('input',{bubbles:true}));
+          for(const [key,field,row] of [['ArrowRight','minutes','0'],['ArrowDown','distance','1']]){
+            document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+            const cell=document.activeElement.dataset;
+            if(cell.setField!==field||cell.setIndex!==row)throw Error('Навигация по подходам');
+          }
+          await P.flush()""")
         assert window.store.state()['workouts'][0]['exercises'][0]['sets'][0]['distance']==2.5
         QTest.qWait(400);capture(window,output/'workout.png')
         async_js(window,"P.go(P.path('analytics'));P.actions['analytics-kind']('all');await P.flush()")
-        assert js(window,"!document.querySelector('.activity-strip') && !!document.querySelector('.history-time-chart') && !!document.querySelector('.history-journal')")
+        assert js(window,"P.historyEvents().every(e=>['study','work','manual'].includes(e.kind)) && !!document.querySelector('.history-axis') && !!document.querySelector('.history-journal')")
         assert js(window,"""(()=>{
           const at=new Date().toISOString(), root=document.createElement('div');
           root.innerHTML=P.historyChart([['study',1800],['work',600],['meditation',7200]]
@@ -176,8 +255,22 @@ def run(output):
         assert js(window2,"P.state.workouts[0].exercises[0].sets[0].distance")==2.5
         assert js(window2,"P.timer('work').since") is None
         assert js(window2,"document.querySelector('form[data-form=task] input').value")=='Unfinished draft'
+        assert window2.store.state()['journal']['days'][day]['tasks'][0]['title']=='Evening task'
+        assert window2.store.state()['journal']['days'][day]['text']=='Native journal reflection'
+        assert next(iter(window2.store.state()['journal']['weeks'].values()))['text']=='Native week'
         assert not window2.page.errors,window2.page.errors
+        async_js(window2,"""await P.actions['stop-work']();const form=document.querySelector('[data-form=session-density]');
+          form.elements.density.value='4,1';form.elements.density.dispatchEvent(new Event('input',{bubbles:true}));await P.flush()""")
         window2.close();wait(lambda:window2._closing)
+        resumed=StudioWindow(profile,demo=True);resumed.show()
+        wait(lambda:js(resumed,'window.studioReady') is True)
+        assert js(resumed,"document.querySelector('[data-form=session-density] input').value")=='4,1'
+        assert js(resumed,"P.timer('work')") is None
+        async_js(resumed,"""const form=document.querySelector('[data-form=session-density]');form.elements.density.value='';
+          form.elements.density.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();await P.flush()""")
+        assert resumed.store.history()[0]['density']==3
+        resumed.close();wait(lambda:resumed._closing)
+
         fresh=StudioWindow(output/('empty-'+uuid4().hex));fresh.show()
         wait(lambda:js(fresh,'window.studioReady') is True)
         js(fresh,"(P.go(P.path('workout')),true)")
@@ -198,6 +291,7 @@ def run(output):
         js(fresh,"(document.querySelector('.material-link').click(),true)")
         assert js(fresh,"document.querySelector('.reader-title').textContent")=='Мой билет'
         assert not fresh.page.errors,fresh.page.errors
+        assert fresh.store.state()['journal']=={'days':{},'weeks':{},'template':[]}
         fresh.close();wait(lambda:fresh._closing)
         print('Desktop journey passed: all screens, Reader, status/check, parallel clocks, training, reload, empty profile/catalogue.')
     except Exception:
