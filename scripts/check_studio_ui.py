@@ -236,13 +236,22 @@ def run(output):
         async_js(window,"P.go(P.path('analytics'));P.actions['analytics-kind']('all');await P.flush()")
         assert js(window,"P.historyEvents().every(e=>['study','work','manual'].includes(e.kind)) && !!document.querySelector('.history-axis') && !!document.querySelector('.history-journal')")
         assert js(window,"""(()=>{
-          const at=new Date().toISOString(), root=document.createElement('div');
-          root.innerHTML=P.historyChart([['study',1800],['work',600],['meditation',7200]]
-            .map(([kind,seconds])=>({kind,seconds,at})),7,'all');
-          const bar=root.querySelector('.history-time-bar');
-          return root.querySelectorAll('.history-time-bar').length===1 &&
-            bar.style.getPropertyValue('--study-share')==='75%' &&
-            root.querySelector('.history-time-slot:last-child').title.endsWith('Всего: 40 мин');
+          const today=new Date(), previous=new Date(today);
+          previous.setDate(today.getDate()-5);
+          const root=document.createElement('div');
+          root.innerHTML=P.historyChart([
+            {kind:'study',seconds:2580,at:today.toISOString()},
+            {kind:'work',seconds:1620,at:today.toISOString()},
+            {kind:'manual',seconds:1800,at:today.toISOString()},
+            {kind:'manual',seconds:4200,at:previous.toISOString()},
+            {kind:'meditation',seconds:7200,at:previous.toISOString()},
+          ],7,'all');
+          const slots=root.querySelectorAll('.history-time-slot');
+          return root.querySelectorAll('.history-time-bar').length===2 &&
+            slots[1].querySelector('.history-time-manual').style.flexGrow==='4200' &&
+            slots[1].title.endsWith('Всего: 1 ч 10 мин') &&
+            slots[6].querySelector('.history-time-manual').style.flexGrow==='1800' &&
+            slots[6].title.endsWith('Всего: 1 ч 40 мин');
         })()""")
         QTest.qWait(400);capture(window,output/'history.png')
         assert not window.page.errors,window.page.errors

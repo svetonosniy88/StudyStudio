@@ -75,6 +75,9 @@
 .trainer-surface { padding: clamp(20px, 3.7vw, 46px); background: #13232feF; }
 .flash-scene { min-width: 0; }
 .flash-face { padding: clamp(18px, 3vw, 34px); border: 1px solid var(--line); border-radius: 16px; background: #101d28; }
+.flash-face > h2 { font-size: clamp(28px, 2.8vw, 38px); overflow-wrap: anywhere; }
+.flash-face .prose { font-size: clamp(20px, 1.7vw, 23px); line-height: 1.75; }
+.flash-face .prose :is(h2,h3) { font-size: 1.15em; }
 .flash-face.question { display: grid; gap: 20px; min-height: 200px; align-content: center; }
 .flash-face.is-flipping > * { animation: answer-in 200ms var(--ease); }
 .grade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

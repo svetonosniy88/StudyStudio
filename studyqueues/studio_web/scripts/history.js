@@ -64,12 +64,17 @@ function scaledChart(bars,scale,days,description,dates){
   return '<div class="history-plot" style="--divisions:'+scale.divisions+';--days:'+days+'"><div class="history-axis numeric" aria-hidden="true">'+
     scale.labels.map(label=>'<span>'+label+'</span>').join('')+'</div><div class="history-time-chart" role="group" aria-label="'+description+'">'+bars+'</div>'+dates+'</div>';
 }
+const timeSeries = [
+  ['study','Строгий режим'],
+  ['work','Свободный режим'],
+  ['manual','Вручную'],
+];
 P.historyChart = (events, days, kind) => {
   const today = new Date();
   const byDay = new Map();
   const buckets = Array.from({length:days}, (_,index) => {
     const day = new Date(today.getFullYear(), today.getMonth(), today.getDate()-days+1+index);
-    const bucket = {day, count:0, study:0, work:0};
+    const bucket = {day, count:0, total:0, study:0, work:0, manual:0};
     byDay.set(P.dayKey(day), bucket);
     return bucket;
   });
@@ -77,7 +82,11 @@ P.historyChart = (events, days, kind) => {
     const bucket = byDay.get(P.dayKey(new Date(event.at)));
     if(!bucket) continue;
     bucket.count++;
-    if(event.kind==='study'||event.kind==='work') bucket[event.kind] += Number(event.seconds)||0;
+    if(productive(event)){
+      const seconds = Number(event.seconds)||0;
+      bucket[event.kind] += seconds;
+      bucket.total += seconds;
+    }
   }
   const dates = '<div class="row between subtle"><span>'+P.date(buckets[0].day.toISOString())+'</span><span>Сегодня</span></div>';
   if(kind!=='all'){
@@ -87,20 +96,22 @@ P.historyChart = (events, days, kind) => {
     return '<p class="history-time-key subtle">Занятий за день</p>'+scaledChart(bars,scale,days,'Количество занятий по дням',dates);
   }
 
-  const max = Math.max(...buckets.map(bucket=>bucket.study+bucket.work));
+  const max = Math.max(...buckets.map(bucket=>bucket.total));
   const scale=historyScale(max,true);
-  const bars = buckets.map(({day,study,work})=>{
-    const total = study+work;
-    const label = P.date(day.toISOString())+' · Строгий режим: '+P.duration(study)+' · Свободный режим: '+P.duration(work)+' · Всего: '+P.duration(total);
+  const bars = buckets.map(bucket=>{
+    const {day,total}=bucket;
+    const breakdown=timeSeries.filter(([key])=>bucket[key]>0);
+    const label = [P.date(day.toISOString()),...breakdown.map(([key,name])=>name+': '+P.duration(bucket[key])),
+      'Всего: '+P.duration(total)].join(' · ');
     const height = 100*total/scale.limit;
-    const share = total ? 100*study/total : 0;
     return '<div class="history-time-slot" title="'+P.esc(label)+'" role="img" aria-label="'+P.esc(label)+'">'+
-      (total?'<div class="history-time-bar" style="--time-height:'+height+'%;--study-share:'+share+'%">'+
-        '<span class="history-time-study"></span><span class="history-time-work"></span></div>':'')+'</div>';
+      (total?'<div class="history-time-bar" style="--time-height:'+height+'%">'+
+        breakdown.map(([key])=>'<span class="history-time-'+key+'" style="flex-grow:'+bucket[key]+'"></span>').join('')+
+        '</div>':'')+'</div>';
   }).join('');
-  return '<div class="row between history-time-key"><div class="row"><span><i class="history-time-study"></i>Строгий режим</span>'+
-    '<span><i class="history-time-work"></i>Свободный режим</span></div></div>'+
-    scaledChart(bars,scale,days,'Время строгого и свободного режимов по дням',dates);
+  return '<div class="row history-time-key">'+timeSeries.map(([key,label])=>
+    '<span><i class="history-time-'+key+'"></i>'+label+'</span>').join('')+'</div>'+
+    scaledChart(bars,scale,days,'Продуктивное время по дням',dates);
 };
 P.views.analytics = () => {
   const events=P.historyEvents(),{kind,days}=P.state.analytics;
