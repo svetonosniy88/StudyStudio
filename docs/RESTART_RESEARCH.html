@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Перезапуск Study Studio — материалы к обсуждению</title>
+<style>
+:root{color-scheme:dark;--ink:#efece1;--dim:#b1b9ba;--line:#374144;--hot:#ff7646;--sea:#8cddce;--paper:#141b1e}
+*{box-sizing:border-box}
+body{font:17px/1.55 'Segoe UI',sans-serif;margin:0;background:#0d1215;color:var(--ink)}
+main{max-width:1280px;padding:3vw 5vw 60px;margin:auto}
+header,nav,.tools,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+h1,h2,h3{font-family:'Arial Narrow','Segoe UI',sans-serif;line-height:1.08;margin:0 0 12px}
+h1{font-size:clamp(34px,5.4vw,78px);letter-spacing:-.03em;margin:0}
+h2{font-size:clamp(28px,3vw,44px);margin-top:30px}
+h3{font-size:26px}
+small,.tag,output{font: bold 14px/1.4 Consolas,monospace;color:var(--sea)}
+.tag{color:var(--hot);text-transform:uppercase;letter-spacing:1.2px}
+header:before{content:'';width:100%;height:7px;background:linear-gradient(100deg,var(--hot) 0 24%,transparent 24% 25%,var(--line) 25%)}
+nav{border-bottom:1px solid var(--line);margin:20px 0 28px;gap:4px}
+nav a{padding:10px 16px 10px 0;border-bottom:3px solid transparent;margin-right:12px;font-weight:600;color:var(--dim);text-decoration:none}
+nav a[aria-current=true]{border-color:var(--hot);color:var(--ink)}
+a{color:var(--sea);text-underline-offset:4px}a:hover{color:white}
+p{max-width:80ch;margin:9px 0 19px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:22px 0}
+section,details{background:var(--paper);border-top:1px solid #465052;padding:22px}
+section p,details p,.dim{color:var(--dim)}
+section>:last-child,details>:last-child{margin-bottom:0}
+button,select{font:600 15px/1.4 'Segoe UI',sans-serif;padding:9px 14px;background:#192124;color:var(--ink);cursor:pointer;border:1px solid #536165}
+button:hover,select:hover{border-color:var(--sea)}
+button:disabled{opacity:.45;cursor:default}
+.action{background:var(--hot);color:#0d1215;border:1px solid var(--hot)}
+.pic{margin:0 0 16px;display:block;width:100%;max-height:320px;object-fit:contain;background:#090e10}
+[hidden]{display:none!important}
+summary{cursor:pointer;font-weight:bold}
+details{margin:10px 0}
+table{width:100%;border-collapse:collapse;margin:16px 0;text-align:left}
+th,td{vertical-align:top;border-bottom:1px solid var(--line);padding:13px 12px 13px 0}
+th{color:var(--sea);font-size:15px}
+td:first-child{font-weight:600;min-width:115px}
+#time{font:bold clamp(40px,5vw,70px) Consolas;color:var(--ink)}
+#bars{display:flex;min-height:24px;background:repeating-linear-gradient(-60deg,#273033 0 4px,#1a2225 4px 10px);margin:16px 0}
+#bars span{border-right:1px solid #111}
+#totals{margin:12px 0 24px}
+#totals b{font: bold 16px Consolas}
+#events{font-size:15px}
+label{display:flex;align-items:center;gap:10px}
+kbd{color:var(--sea);font: bold 15px Consolas}
+@media(max-width:760px){.grid{grid-template-columns:1fr}body{font-size:16px}section,details{padding:14px}nav a{padding-right:4px}table{font-size:14px}main{padding:15px}td:first-child{min-width:64px}th,td{padding:8px 5px 8px 0}select{max-width:100%}.scroll{overflow:auto}}
+</style>
+<main>
+<header><h1>Перезапуск Study Studio</h1><span class="tag">14 декабря 2026</span></header>
+<nav><a href="#art">Референсы</a><a href="#focus">Фокус</a><a href="#map">Устройство</a><a href="#learn">Обучение</a><a href="#tech">Технологии</a></nav>
+<article id="art">
+<h2>Глубина в фоне, ясность в работе</h2>
+<p>Представь центр управления на верхнем ярусе ночного города. За окном уходят вдаль линии эстакад, на переднем плане видны стыки металла и отражения. Перед тобой три вещи — ближайшее дело, срок и кнопка продолжения. В билете окно сужается до боковой полосы.</p>
+<div class="tools"><button id="photos">Загрузить четыре изображения из источников</button><small>Ссылки открываются в браузере</small></div>
+<div class="grid" id="references"></div>
+<h2>Что оставить на экране</h2>
+<table><thead><tr><th>Где</th><th>Характер сцены</th><th>Что видно постоянно</th></tr></thead><tbody>
+<tr><td>Сегодня</td><td>Панорама города, глубокая перспектива, янтарные окна, жёсткий силуэт несущих конструкций.</td><td>Следующее действие, обязательства со сроками, остаток дневного плана.</td></tr>
+<tr><td>Занятие</td><td>Чертёж на боковой панели, ровный тёмный лист, светлая бумага для сложных схем по выбору.</td><td>Вопрос, один главный шаг, время. Очередь можно свернуть.</td></tr>
+<tr><td>Перерыв</td><td>Тот же город со стороны набережной. Тёплые блики уступают место холодным. Медленное движение только у подсказки дыхания.</td><td>Одно действие для выбранного способа отдыха.</td></tr>
+<tr><td>Итоги</td><td>Вместо декоративных приборов — реальная временная шкала занятия.</td><td>Распределение времени, ошибки и точка продолжения.</td></tr>
+</tbody></table>
+<p>Сигнальный цвет нужен действию или состоянию. Декоративную часть берут на себя свет, фактура, глубина и форма. В местах чтения убираем сетки, анимацию и лишние подписи. Для слабой графики сохраняем статичную версию той же сцены.</p>
+</article>
+<article id="focus" hidden>
+<h2>Одно занятие, несколько предметов</h2>
+<p>Переключай режим и предмет, затем добавляй минуты. Кнопка «Выйти из предмета» оставляет пять минут на работу вне материала. Время в этой модели движется только по нажатию кнопок.</p>
+<section>
+<div class="row"><div><small>Осталось до конца занятия</small><div id="time"></div></div><div class="tools"><button id="example">Разобрать пример</button><button id="reset">Сначала</button></div></div>
+<div id="bars"></div><div class="tools" id="totals"></div>
+<div class="tools"><label>Режим <select id="mode"><option>Строгий</option><option>Свободный</option></select></label>
+<button data-sub="1">Матанализ</button><button data-sub="2">Тервер</button><button id="leave">Выйти из предмета</button></div>
+<p><output id="state" aria-live="polite"></output></p>
+<div class="tools"><button class="action" data-min="1">+1 мин</button><button class="action" data-min="5">+5 мин</button><button class="action" data-min="10">+10 мин</button><button id="rest">Уйти на прогулку</button><button id="clear">Снять привязку</button></div>
+</section>
+<div class="scroll"><table><thead><tr><th>Минуты</th><th>Режим</th><th>Куда записано</th><th>Причина</th></tr></thead><tbody id="events"></tbody></table></div>
+<details open><summary>Как читать итог</summary><p>В примере за 50 минут прошло 40 минут работы и 10 минут прогулки. На матанализ ушло 23 минуты, на тервер 12, ещё 5 минут остались без дисциплины. Те же 40 минут делятся на 20 строгих и 20 свободных. Суммировать эти два разреза нельзя.</p></details>
+<details><summary>Какие правила ещё предстоит согласовать</summary><p>Пять минут отсчитываем по активному времени. Переход в новый предмет немедленно закрывает предыдущий интервал. Выход из приложения восстанавливает паузу, перерыв не засчитывается. После возвращения из перерыва продолжаем по явной команде. Прогулка в примере объединяет возвращение и продолжение одной кнопкой.</p><p>Предлагаемый приоритет — явное назначение предмета, открытый материал или связанная с предметом задача, остаток пяти минут, затем работа без предмета. Поиск и предпросмотр не меняют учёт. Повторные переходы по меню не продлевают пять минут. По итоговой шкале можно поправить границу или предмет.</p></details>
+<details><summary>Что изменится в программе</summary><p>Сейчас StudioService ведёт study и work независимо и ставит другой режим на паузу. Предмет записан у учебного занятия целиком, сегменты по задачам уже есть у свободного. Предлагается хранить одно занятие и интервалы на общей оси активных секунд. У интервала есть режим, необязательный предмет, задача и источник привязки. Граница в пять минут рассчитывается даже при задержке интерфейса. Старые записи остаются читаемыми.</p><a href="https://activitywatch.net/screenshots/">Шкала времени в ActivityWatch</a></details>
+</article>
+<article id="map" hidden>
+<h2>Пять мест, куда действительно нужно заходить</h2>
+<p>Фокус запускается поверх текущего раздела. Строгая и свободная работа доступны в одном занятии. Переход к недельному плану сохраняет открытый билет, черновик и положение прокрутки.</p>
+<table><tbody>
+<tr><td>Сегодня</td><td>Входящие, ближайшее действие, события с фиксированным временем, сроки и цели недели. У задачи отдельно хранятся срок, запланированное время, источник и следующий шаг.</td></tr>
+<tr><td>Работа</td><td>Свободный лист с задачами и учебный каталог. Внутри дисциплины — темы, теория, практика, очередь ошибок, тренажёр и экзамен. Последнее место открывается без обхода меню.</td></tr>
+<tr><td>Журнал</td><td>День и неделя, мысли, план и факт. Итоги занятия появляются автоматически. У задачи одна запись во всех представлениях.</td></tr>
+<tr><td>Перерыв</td><td>Медитация с линией дыхания, тренировка с последними весами и подходами, прогулка с кнопками «Выхожу» и «Вернулся», музыка с простым управлением. Обед и бытовые паузы можно не отмечать.</td></tr>
+<tr><td>Аналитика</td><td>План и факт, распределение времени по предметам и задачам, динамика повторных ошибок. Отдельно — журнал тренировок и прогулок. Отдых в учебную квоту не входит.</td></tr>
+</tbody></table>
+<h2>Планы без поисков по чатам</h2>
+<p>Для быстрой записи достаточно вставить «Контрольная по терверу 29 декабря в 17:00». Приложение предлагает дату, предмет и тип события. Подтверждённая запись появляется в календаре и плане подготовки. При переносе события связанные задачи остаются при нём. Неопределённая дата остаётся во входящих.</p>
+<p>Сначала локальные записи и вставка текста. Следом — чтение Google Calendar с привязкой по идентификатору события, предупреждение о пересечениях, фильтр дублей. Импорт из чатов возможен по явной передаче текста или файла. Доступ к переписке по умолчанию не предполагается.</p>
+<div class="grid"><section><h3>Клавиатура</h3><p><kbd>Ctrl K</kbd> Команды, материалы и задачи<br><kbd>Ctrl N</kbd> Быстрая запись<br><kbd>Ctrl Enter</kbd> Подтвердить ответ<br><kbd>Esc</kbd> Свернуть открытое действие<br><kbd>F11</kbd> Полный экран</p><p>У команды одно описание для меню, поиска и сочетания клавиш. Одиночные клавиши не перехватываются в полях ввода.</p></section>
+<section><h3>Название</h3><p><b>ЯРУС</b> — подходит к городу, уровням детализации и структуре материала.</p><p><b>СВОД</b> — напрямую связывает продукт с авторским проектом и объединением планов.</p><p><b>РИТМ</b> — делает акцент на чередовании работы и отдыха.</p><p>Рабочие варианты. Доступность имён не проверялась.</p></section></div>
+</article>
+<article id="learn" hidden>
+<h2>Один билет, одно действие в каждый момент</h2>
+<p>Сначала вопрос и материал. Практика раскрывается по запросу и только там, где есть связанная задача. Билет может содержать несколько понятий. Темы и номера остаются по программе экзамена. Гармонический, геометрический и телескопический ряды из первого макета — примеры, без изменения нумерации.</p>
+<p>«Проверить себя» скрывает материал. Можно ответить вслух или записать решение. После сверки доступны четыре оценки и заметка об ошибке. Ручные статусы освоения и закрепления меняются отдельно. Для серии билетов используется та же проверка.</p>
+<h2>Набор интерактивных моделей</h2>
+<p>Чтобы не программировать каждый билет отдельно, автор выбирает модель и задаёт параметры, контрольные вопросы и проверенные ответы. Общий цикл — сначала предсказать результат, изменить условие, объяснить наблюдение и воспроизвести вывод без подсказок.</p>
+<table><thead><tr><th>Модель</th><th>Первый материал</th><th>Проверка понимания</th></tr></thead><tbody>
+<tr><td>График</td><td>Матанализ. Частичные суммы при разных q и числе слагаемых n. Дать перейти через −1 и 1.</td><td>Почему при q = −1 частичные суммы ограничены, но предела нет?</td></tr>
+<tr><td>Область</td><td>Матанализ. Поменять порядок интегрирования, провести вертикальное либо горизонтальное сечение.</td><td>Где нужно разбить область и как изменятся пределы?</td></tr>
+<tr><td>Эксперимент</td><td>Тервер. Выборка из урны с возвращением и без него. Сопоставить частоты с точными вероятностями.</td><td>Почему во втором случае изменилась вероятность следующего успеха?</td></tr>
+<tr><td>Плотность</td><td>Тервер. Подвижная верхняя граница x, площадь под плотностью и соответствующая точка на графике F(x).</td><td>Какие значения принимает функция распределения за пределами носителя?</td></tr>
+<tr><td>Шаг алгоритма</td><td>СДиА. Дерево формулы, текущий узел, стек и порядок обхода в одном представлении.</td><td>Какой узел будет извлечён следующим и почему?</td></tr>
+<tr><td>Состояние программы</td><td>ЯСП. Трассировка кода, изменение переменных, параметров и стека вызовов.</td><td>Что останется после возврата из функции?</td></tr>
+<tr><td>Доказательство</td><td>Теорема Мертенса. Условия, разбиение суммы, оценка остатка. Скрывать один переход за раз.</td><td>Где именно используется абсолютная сходимость одного ряда?</td></tr>
+</tbody></table>
+<h2>Что посмотреть</h2>
+<p><a href="https://jsxgraph.org/share/example/slider-and-function-plot">JSXGraph</a> — связь параметра с функцией. <a href="https://seeing-theory.brown.edu/probability-distributions/index.html">Seeing Theory</a> — случайные величины и распределения. <a href="https://visualgo.net/en/dfsbfs">VisuAlgo</a> — обход графа. <a href="https://docs.ankiweb.net/manual/filtered-decks">Anki</a> — временная подборка ошибок без копирования исходных карточек.</p>
+<p>В экзаменационном режиме отдельно видны непройденные билеты, билеты с ошибкой в последней проверке и билеты без самостоятельного воспроизведения. Нажатие на число открывает соответствующую очередь. Прогноз темпа показывается только при достаточной истории, с указанием исходных данных.</p>
+</article>
+<article id="tech" hidden>
+<h2>Как выбрать оболочку</h2>
+<p>Рабочая гипотеза — Qt Quick для навигации, таймера и панелей, Python для правил и SQLite для данных. Веб-компонент загружается по необходимости внутри материала с формулами. Контрольный вариант — облегчённая текущая оболочка с тем же содержанием.</p>
+<div class="scroll"><table><thead><tr><th>Вариант</th><th>Что даёт</th><th>Цена и риск</th></tr></thead><tbody>
+<tr><td><a href="https://doc.qt.io/qtforpython-6.11/PySide6/QtQuick/index.html">Qt Quick и QML</a></td><td>Собственная отрисовка, состояния, анимации, <a href="https://doc.qt.io/qt-6.11/qml-qtquick-listview.html">списки с повторным использованием строк</a>. Можно оставить Python, SQLite и текущую логику восстановления.</td><td>Перенос оболочки, фокус ввода, совместимость с <a href="https://doc.qt.io/QT-6/qml-qtwebengine-webengineview.html">WebEngineView</a>. При его использовании Chromium остаётся в поставке.</td></tr>
+<tr><td>Текущий WebEngine</td><td>Самый короткий путь к проверке дизайна и учебным моделям. Уже есть Markdown, KaTeX и местные ресурсы.</td><td>Нужны точечные обновления и загрузка по запросу. Копирование всей истории продолжит тормозить в любой оболочке.</td></tr>
+<tr><td><a href="https://learn.microsoft.com/en-us/windows/apps/develop/composition/composition-brushes">WinUI 3 и Win2D</a></td><td>Вариант под Windows с собственными графическими слоями. Для материалов есть <a href="https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/webview2">WebView2</a>.</td><td>Отдельный проект на C# и граница между .NET и Python либо перенос логики. Имеет смысл при сознательном выборе Windows и .NET.</td></tr>
+<tr><td><a href="https://docs.avaloniaui.net/docs/graphics-animation/custom-rendering">Avalonia</a></td><td>Собственные элементы и отрисовка на C# для нескольких настольных ОС.</td><td>Новый стек и отдельная проверка формул, интеграции браузера и упаковки.</td></tr>
+<tr><td><a href="https://docs.flutter.dev/platform-integration/desktop">Flutter</a></td><td>Собственное рисование через <a href="https://api.flutter.dev/flutter/widgets/CustomPaint-class.html">CustomPaint</a>. Интересен при приоритете мобильного клиента.</td><td>Перенос интерфейса на Dart. Проверить редактирование, клавиатуру и математические материалы.</td></tr>
+<tr><td><a href="https://v2.tauri.app/reference/webview-versions/">Tauri</a></td><td>На Windows использует WebView2. Можно повторно применить веб-часть.</td><td>Смена контейнера сохраняет веб-интерфейс и проблемы массовой сериализации. Для поставленной цели выгода пока не доказана.</td></tr>
+<tr><td><a href="https://docs.godotengine.org/en/4.5/tutorials/2d/custom_drawing_in_2d.html">Godot</a></td><td>Выразительные двумерные сцены и отдельные симуляции.</td><td>Потребуется отдельно решать редактор, формулы, навигацию и доступность. Слабое основание для переноса всего ежедневника.</td></tr>
+</tbody></table></div>
+<h2>Что известно именно об этом проекте</h2>
+<p>В первой проверке StudioStore на искусственных данных изменение статуса одной записи заняло около 24 мс при передаче набора из 436 отметок и менее 1 мс при передаче одной. Сохранение новой проверки при 1000 прошлых заняло около 72 мс против 1 мс. Замер касается только хранилища. Повторить его можно скриптом scripts/benchmark_studio_saves.py.</p>
+<p>Проба Qt Quick в PySide6 6.11.2 с программной отрисовкой вне экрана, окно 900 × 640, высота строки 48. Создана 21 строка из 436 при запуске и 35 суммарно после выбора строки, смены дисциплины и прыжка в конец. Это проверка механизма списка на синтетических данных. Интеграция WebEngine, графика на видеокарте и скорость всей программы не проверялись. Ранее Qt WebEngine завершался ещё на создании профиля в этой среде.</p>
+<h2>Испытание до переноса</h2>
+<ol><li>Одинаковый набор материалов и журнал на год. Исправить передачу целых коллекций в обеих версиях.</li><li>По очереди проверить старт, переход к последнему билету, длинный ответ с формулами, ввод заметки, 20 смен предмета, прогулку, закрытие и восстановление.</li><li>Сравнить время до первого доступного действия, медиану и 95-й процентиль задержек, память, нагрузку в простое и ошибки при 100%, 150% и 200% масштаба.</li><li>Отбраковать вариант при потере черновика, двойном учёте, расхождении журналов или сбое чтения. При одинаковой отзывчивости предпочесть более простую поддержку.</li></ol>
+</article>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+function route(){
+ const next=[...document.querySelectorAll('article')].find(a=>'#'+a.id===location.hash)||$('#art');
+ document.querySelectorAll('article').forEach(a=>a.hidden=a!==next);
+ document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+next.id));
+ window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',route);route();
+const refs=[
+['Evangelion','Дисплей MAGI','В 13-й серии три связанных модуля читаются как единая система. Подобный приём подходит для карты зависимостей тем. Подписи с техническими кодами переносить не стоит.','https://note.com/akih/n/nf2653fde5f63','https://assets.st-note.com/production/uploads/images/239371465/413c27f0d5f4f35d1e0cd0133223e2ff.jpg'],
+['Rebuild of Evangelion','Геофронт','Верхняя и нижняя архитектура задают масштаб. Панорама с сильным силуэтом по краям оставит место для плана дня.','https://www.tumblr.com/architectureinanime/53358800567/the-geofront-in-rebuild-of-evangelion-the','https://64.media.tumblr.com/5044a5d2088b4ebdf2b131986083eeee/tumblr_mon8yjnoOU1sq4acxo3_1280.jpg'],
+['Ghost in the Shell','Ночной город, кадр 683','Холодная панорама с множеством огней. Можно сместить центр перспективы вправо, а задачи расположить на спокойной поверхности слева.','https://halcyonrealms.com/anime/ghost-in-the-shell-background-art-cut-no-683/','https://halcyonrealms.com/blogpics/gits_rik02.jpg'],
+['Hyprland','Cyber Hyprland Theme','Дождливая улица, технические панели и терминал. Хороший тест того, где насыщенность начинает мешать чтению.','https://github.com/taylor85345/cyber-hyprland-theme','https://user-images.githubusercontent.com/36456160/205144772-bc832650-15e6-4304-9c65-fe7ce7f73e83.png'],
+['Экранная графика','Pedro Fleming','Авторская интерпретация Evangelion. Сравни толщину линий и масштаб ключевых цифр с оригинальными экранами.','https://www.pedrofleming.com/neongenesisevangelion'],
+['Кадры сериала','Интерфейсы Evangelion','Подборка экранов из аниме. Интереснее всего сравнить обратный отсчёт, обычную работу и предельные состояния.','https://imgur.com/gallery/evangelion-user-interfaces-images-mvW7g'],
+['Фоны','Хиромаса Огура','Оригиналы фонов 335, 338 и 521. Низкая точка зрения и мокрый асфальт создают глубину без движущихся эффектов.','https://www.riekeles.com/news/outtakes-1'],
+['Архитектура','Akira и Ghost in the Shell','Материалы выставки Anime Architecture. Важны крупные массы зданий, свет и разница масштабов.','https://www.riekeles.com/anime-architecture'],
+['Linux','Cyber','Панели по краям, запуск команд и отдельное окно сочетаний клавиш. Хороший ориентир для управления без захламления центра.','https://github.com/nodegin/Cyber'],
+['Linux','HyprPunk','Панель часов раскрывается в другие инструменты. Взять этот принцип для просмотра предмета и истории интервалов по нажатию на время.','https://github.com/tuconnaisyouknow/HyprPunk'],
+['Linux','Omarchy EVA-01','Альтернативный цветовой строй. Оценить его на длительном чтении, сохранив единственный сигнальный акцент.','https://github.com/Ludurn/omarchy-eva01-theme'],
+['Интерактивная галерея','Chaldea','Плееры, быстрые заметки, ползунки и настраиваемые элементы QML. Особенно полезна для изучения отдельных действий.','https://chaldea.vercel.app/']
+];
+for(const [topic,title,desc,source,pic] of refs){
+ const el=document.createElement('section');
+ el.innerHTML='<div class="tag">'+topic+'</div><h3>'+title+'</h3><p>'+desc+'</p><div class="tools"><a href="'+source+'">Источник ↗</a>'+(pic?'<a href="'+pic+'">Изображение ↗</a>':'')+'</div>';
+ $('#references').append(el);
+}
+document.querySelectorAll('a[href^="https"]').forEach(a=>{a.target='_blank';a.rel='noreferrer noopener'});
+$('#photos').onclick=()=>{
+ $('#photos').disabled=true;
+ refs.forEach((r,i)=>{
+  if(!r[4])return;
+  const img=new Image();img.className='pic';img.alt=r[1];img.referrerPolicy='no-referrer';
+  img.onerror=()=>img.replaceWith(Object.assign(document.createElement('p'),{textContent:'Превью недоступно. Открой источник по ссылке.'}));
+  $('#references').children[i].prepend(img);img.src=r[4];
+ });
+};
+
+const names=['Без предмета','Матанализ','Тервер','Прогулка'],colors=['#a5b5c1','#ff8851','#83e2ce','#d7b3ff'];
+let active,wall,sub,grace,walk,entries,totals;
+function reset(){
+ active=wall=sub=grace=0;walk=false;entries=[];totals=[0,0,0,0];$('#mode').selectedIndex=0;paint();
+}
+function subject(s){sub=s;grace=0;paint()}
+function leave(){if(sub&&!grace)grace=5;paint()}
+function advance(delta){
+ while(delta>0&&(walk||active<100)){
+  const step=walk?delta:Math.min(delta,100-active,grace||Infinity);
+  const id=walk?3:sub;
+  const mode=walk?'Перерыв':$('#mode').value;
+  const why=walk?'Фокус на паузе':grace?'После выхода':sub?'Предмет открыт':'Нет привязки';
+  entries.push({from:wall,to:wall+step,id,mode,why});
+  totals[id]+=step;wall+=step;delta-=step;
+  if(!walk){
+   active+=step;
+   if(grace){grace-=step;if(!grace)sub=0}
+  }
+ }
+ paint();
+}
+function paint(){
+ $('#time').textContent=String(100-active).padStart(2,'0')+':00';
+ $('#state').textContent=active===100?'Занятие завершено':walk?'Прогулка. Фокус на паузе.':names[sub]+(grace?' ещё '+grace+' мин':'');
+ $('#bars').innerHTML=entries.filter(e=>e.id!==3).map(e=>'<span title="'+names[e.id]+' · '+(e.to-e.from)+' мин" style="width:'+(e.to-e.from)+'%;background:'+colors[e.id]+'"></span>').join('');
+ $('#totals').innerHTML=[1,2,0,3].map(i=>'<b style="color:'+colors[i]+'">'+names[i]+' '+totals[i]+' мин</b>').join('');
+ $('#events').innerHTML=entries.map(e=>'<tr><td>'+e.from+'–'+e.to+'</td><td>'+e.mode+'</td><td style="color:'+colors[e.id]+'">'+names[e.id]+'</td><td>'+e.why+'</td></tr>').join('');
+ $('#rest').textContent=walk?'Вернуться и продолжить':'Уйти на прогулку';
+ document.querySelectorAll('#focus section button,#mode').forEach(b=>b.disabled=!['reset','example'].includes(b.id)&&(active===100||(walk&&b.id!=='rest'&&!b.dataset.min)));
+ $('#leave').disabled=walk||!sub||!!grace||active===100;
+}
+document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>subject(+b.dataset.sub));
+document.querySelectorAll('[data-min]').forEach(b=>b.onclick=()=>advance(+b.dataset.min));
+$('#rest').onclick=()=>{walk=!walk;paint()};
+$('#clear').onclick=()=>subject(0);
+$('#reset').onclick=reset;$('#leave').onclick=leave;
+$('#example').onclick=()=>{
+ reset();subject(1);advance(20);$('#mode').selectedIndex=1;leave();advance(3);
+ subject(2);advance(7);leave();advance(10);walk=true;advance(10);walk=false;paint();
+};
+reset();
+</script>
+</html>
