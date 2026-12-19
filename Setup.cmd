@@ -15,10 +15,13 @@ if errorlevel 1 (
   echo Python 3.12 to 3.14 is required. Python 3.12 is recommended. See README.md.
   goto failed
 )
-".venv\Scripts\python.exe" -m pip install -e .
+set "package=."
+if /i "%~1"=="--dev" set "package=.[test]"
+".venv\Scripts\python.exe" -m pip install -e "%package%"
 if errorlevel 1 goto failed
 echo.
-echo StudyQueues is ready. Double-click Start.cmd to open the application.
+echo CORTEX is ready. Run StartCortexDemo.cmd for a temporary profile.
+echo Run StartCortex.cmd for CORTEX or StartStudio.cmd for Study Studio.
 pause
 exit /b 0
 :failed

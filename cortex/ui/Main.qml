@@ -1,0 +1,216 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+Window {
+    id: win
+    title: "CORTEX"
+    width: 1366; height:768; minimumWidth:960; minimumHeight:540
+    visibility: windowed ? Window.Windowed : Window.FullScreen
+    color:"#101112"
+    readonly property color ink:"#f7efdc"
+    readonly property color dim:"#aeafa9"
+    readonly property color hot:"#ff692e"
+    readonly property color gold:"#f6c469"
+    readonly property color cool:"#84e7be"
+    readonly property color red:"#ff6861"
+    readonly property color accent:hot
+    readonly property color panel:"#191b1c"
+    readonly property color line:"#404344"
+    readonly property string mono:"Consolas"
+    readonly property string display:"Arial Narrow"
+    property var db:cx ? cx.data : ({})
+    property var c:cx ? cx.clock : ({})
+    property var lib:cx ? cx.library : ({})
+    property bool over:c.strict && c.seconds>=c.limit
+    property int remain:c.strict?Math.abs(c.limit-c.seconds):c.seconds
+    property real provisional:c.day===db.today?c.seconds/60:0
+    property string stateName:c.rest?"Перерыв":c.running?"В работе":c.active?"Пауза":"Ожидание"
+    property string kanji:c.rest?"休憩":c.running?"集中":c.active?"停止":"待機"
+    property var pages:["Сегодня","Работа","Журнал","Перерыв","Аналитика","Настройки"]
+    property var icons:["\ue80f","\ue821","\ue8f1","\ue708","\ue9d2","\ue713"]
+    property int page:0
+    property var params:({})
+    property string dialog:""
+    property string notice:""
+    property bool boot:showBoot
+    property bool modal:dialog.length>0
+    property string subject:""
+    property string ticket:""
+    property string journalTab:"Лента"
+    property var seriesQueue:[]
+    property int seriesStep:0
+    property int seriesHits:0
+    property string seriesMode:""
+    property string workTab:"Дисциплины"
+    property string subName:sub(c.subject)
+    function sub(id){return lib.subjects.find(s=>s.id===id)?.short||""}
+    function mm(s){return String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0")}
+    function date(d){return d?d.slice(8,10)+"."+d.slice(5,7):""}
+    function shift(d,n){return cx.query("shift",{day:d,n:n})}
+    function choose(id){cx.act("choose",{id:id})}
+    function go(p){
+        closeForm()
+        page=p
+        choose(p===1?subject:"")
+        scene.forceActiveFocus()
+    }
+    function day(d,tab){
+        if(cx.act("select",{day:d})){journalTab=tab||"День";go(2)}
+    }
+    function openTicket(id){
+        seriesQueue=[]
+        const t=lib.items.find(v=>v.id===id)
+        if(t){subject=t.sub;ticket=id;go(1)}
+    }
+    function form(type,options){
+        dialog=""; params=options||{}; dialog=type
+    }
+    function closeForm(){dialog="";scene.forceActiveFocus()}
+    function edit(t){if(t?.status==="moved"){day(t.movedTo);return}form("Задача",t||Object.assign(cx.query("blank",{}),{day:page===2?db.selected:db.today}))}
+    function toggle(){if(c.rest)go(3);else cx.act("toggle",{})}
+    function mode(strict){
+        if(c.strict===strict)return
+        if(c.active)form("Завершить занятие",{strict:strict,switch:true})
+        else cx.act("mode",{strict:strict})
+    }
+    function back(){
+        if(boot){boot=false;return}
+        if(modal){closeForm();return}
+        if(page===1 && content.item && content.item.back()){return}
+        if(page===2 && journalTab!=="Лента"){journalTab="Лента";return}
+        go(0)
+    }
+    function toast(t){notice=t;hideNotice.restart()}
+    Connections {
+        target:cx
+        function onMessage(t){win.toast(t)}
+        function onAlert(t,home){
+            if(home){
+                if(win.modal){win.page=0;win.choose("")}
+                else win.go(0)
+            }
+            if(win.active)win.toast(t)
+            else {alarm.text=t;alarm.show();alarm.raise();dismiss.restart()}
+        }
+    }
+    Window {
+        id:alarm
+        property string text:""
+        flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+        color:win.panel;width:476;height:124
+        x:win.screen.virtualX+win.screen.width-width-26;y:win.screen.virtualY+42
+        Plate {
+            anchors.fill:parent;frame:true;mark:win.hot
+            Tag {x:23;y:17;text:"CORTEX";color:win.hot}
+            T {x:22;y:42;width:431;height:64;text:alarm.text;maximumLineCount:2;wrapMode:Text.Wrap}
+            Click {onClicked:{alarm.hide();win.visibility=windowed?Window.Windowed:Window.FullScreen;win.raise();win.requestActivate()}}
+        }
+    }
+    Timer {id:dismiss;interval:14000;onTriggered:alarm.hide()}
+    Timer {id:hideNotice;interval:5200;onTriggered:win.notice=""}
+    Shortcut {sequence:"F11";onActivated:win.visibility=win.visibility===Window.FullScreen?Window.Windowed:Window.FullScreen}
+    Shortcut {sequence:"Escape";onActivated:win.back()}
+    Shortcut {sequence:"Ctrl+K";enabled:!win.modal;onActivated:win.form("Команды")}
+    Shortcut {sequence:"Ctrl+N";enabled:!win.modal;onActivated:win.edit()}
+    Shortcut {sequence:"Ctrl+Space";enabled:!win.modal;onActivated:win.toggle()}
+    Shortcut {sequence:"Ctrl+Return";enabled:win.c.active&&!win.modal;onActivated:win.form("Завершить занятие")}
+    Shortcut {sequence:"Ctrl+1";enabled:!win.modal;onActivated:win.go(0)}
+    Shortcut {sequence:"Ctrl+2";enabled:!win.modal;onActivated:win.go(1)}
+    Shortcut {sequence:"Ctrl+3";enabled:!win.modal;onActivated:win.go(2)}
+    Shortcut {sequence:"Ctrl+4";enabled:!win.modal;onActivated:win.go(3)}
+    Shortcut {sequence:"Ctrl+5";enabled:!win.modal;onActivated:win.go(4)}
+    Shortcut {sequence:"Ctrl+6";enabled:!win.modal;onActivated:win.go(5)}
+    Item {
+        id:scene
+        width:1536;height:864;anchors.centerIn:parent
+        scale:Math.min(win.width/width,win.height/height)
+        focus:true
+        Rectangle {width:parent.width;height:74;color:"#151617"}
+        Rectangle {width:parent.width;y:73;height:1;color:win.line}
+        Rectangle {y:74;width:82;height:790;color:"#141617"}
+        Rectangle {x:81;y:74;width:1;height:790;color:win.line}
+        Image {x:18;y:13;width:48;height:48;source:"cortex.svg";sourceSize.width:120;sourceSize.height:120}
+        T {x:79;y:14;height:44;text:"CORTEX";font.family:"Arial";font.italic:true;font.weight:Font.Black;font.letterSpacing:1.5;font.pixelSize:30}
+        Rectangle {x:248;y:21;height:31;width:1;color:win.line}
+        Heading {x:273;y:16;height:40;text:win.pages[win.page];font.pixelSize:25}
+        Tag {x:455;y:24;height:26;color:win.hot;text:["本日","学習","記録","休息","分析","設定"][win.page];font.family:"MS Gothic";font.pixelSize:20}
+        Item {
+            visible:win.page!==0;x:565;width:520;height:72
+            T {y:10;text:win.stateName.toUpperCase()+"   "+win.kanji;font.pixelSize:13;color:win.dim}
+            Tag {y:28;text:(win.over?"+":"")+win.mm(win.remain);font.pixelSize:26;color:win.over?win.gold:win.hot}
+            Gauge {x:116;y:6;width:60;height:60}
+            Btn {x:190;y:15;width:54;icon:win.c.running?"\ue769":"\ue768";filled:true;onClicked:win.toggle()}
+            Btn {x:254;y:15;width:122;label:"Завершить";enabled:win.c.active;onClicked:win.form("Завершить занятие")}
+            Btn {x:386;y:15;width:50;icon:"\ue70f";enabled:win.c.active;onClicked:win.form("Коррекция")}
+            Tag {x:452;y:23;width:112;height:25;text:win.subName;color:win.cool;font.letterSpacing:0}
+        }
+        Tag {visible:!win.page;x:620;y:22;height:30;text:Qt.formatDate(new Date(win.db.today+"T12:00:00"),"dd.MM.yyyy")+"     "+win.c.wall;font.pixelSize:19;color:win.ink}
+        Btn {x:1150;y:16;width:181;height:41;label:"Команды    Ctrl K";size:15;icon:"\ue756";onClicked:win.form("Команды")}
+        Repeater {
+            model:["\ue921",win.visibility===Window.FullScreen?"\ue923":"\ue922","\ue8bb"]
+            Item {
+                required property string modelData;required property int index
+                x:1348+index*60;width:59;height:72
+                Rectangle {anchors.fill:parent;color:h.containsMouse?(parent.index===2?"#892d22":win.line):"transparent"}
+                T {anchors.centerIn:parent;text:parent.modelData;font.family:"Segoe MDL2 Assets";font.pixelSize:16}
+                Click {id:h;onClicked:{if(parent.index===0)win.showMinimized();else if(parent.index===2)win.close();else win.visibility=win.visibility===Window.FullScreen?Window.Windowed:Window.FullScreen}}
+            }
+        }
+        Repeater {
+            model:win.pages
+            Item {
+                required property string modelData;required property int index
+                x:0;y:index===5?774:96+index*86;width:81;height:70
+                property bool active:win.page===index
+                Rectangle {anchors.fill:parent;color:parent.active?"#33231c":nav.containsMouse?"#252726":"transparent"}
+                Rectangle {width:4;height:parent.height;color:win.hot;visible:parent.active}
+                T {anchors.centerIn:parent;text:win.icons[parent.index];color:parent.active?win.hot:win.dim;font.family:"Segoe MDL2 Assets";font.pixelSize:25}
+                Click {id:nav;onClicked:win.go(parent.index)}
+                Timer {id:hoverDelay;running:nav.containsMouse;interval:580;onTriggered:hint.visible=true}
+                onVisibleChanged:hint.visible=false
+                Connections {target:nav;function onContainsMouseChanged(){hint.visible=false}}
+                Plate {
+                    id:hint;visible:false;x:86;y:14;width:199;height:43;cut:9;borderColor:win.hot
+                    T {anchors.centerIn:parent;font.pixelSize:15;text:hint.parent.modelData+"    Ctrl+"+(hint.parent.index+1)}
+                }
+                z:10
+            }
+        }
+        Stripes {x:18;y:720;height:10;n:5;tint:win.line}
+        Loader {
+            id:content
+            x:106;y:96;width:1406;height:744
+            source:["Home.qml","Work.qml","Journal.qml","Break.qml","Stats.qml","Settings.qml"][win.page]
+            onLoaded:enter.restart()
+            ParallelAnimation {
+                id:enter
+                NumberAnimation {target:content;property:"opacity";from:0.25;to:1;duration:180}
+                NumberAnimation {target:content;property:"y";from:105;to:96;duration:240;easing.type:Easing.OutCubic}
+                NumberAnimation {target:sweep;property:"width";from:0;to:1406;duration:330}
+            }
+        }
+        Rectangle {id:sweep;x:106;y:93;height:2;color:win.hot;visible:enter.running}
+        Rectangle {anchors.fill:parent;visible:win.modal;color:"#bb050609";MouseArea {anchors.fill:parent;onClicked:win.closeForm();onWheel:wheel=>wheel.accepted=true}}
+        Loader {id:modalView;anchors.centerIn:parent;active:win.modal;source:"Dialog.qml"}
+        Plate {
+            visible:win.notice!=="";anchors.horizontalCenter:parent.horizontalCenter;y:776
+            width:Math.max(300,msg.implicitWidth+54);height:57;frame:true;mark:win.gold;borderColor:win.gold
+            T {id:msg;anchors.centerIn:parent;text:win.notice;color:win.gold}
+            Click {onClicked:win.notice=""}
+        }
+        Rectangle {
+            visible:win.boot;anchors.fill:parent;color:win.color
+            Image {x:573;y:375;width:100;height:100;source:"cortex.svg"}
+            T {x:702;y:375;height:96;text:"CORTEX";font.family:"Arial";font.italic:true;font.bold:true;font.pixelSize:64}
+            Rectangle {x:573;y:498;width:393;height:4;color:win.line}
+            Rectangle {id:bar;x:573;y:498;height:4;color:win.hot}
+            SequentialAnimation {
+                running:win.boot
+                NumberAnimation {target:bar;property:"width";from:0;to:393;duration:640;easing.type:Easing.OutCubic}
+                NumberAnimation {target:bar.parent;property:"opacity";from:1;to:0;duration:230}
+                ScriptAction {script:{win.boot=false;enter.restart()}}
+            }
+            Click {onClicked:win.boot=false}
+        }
+    }
+}

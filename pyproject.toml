@@ -20,10 +20,11 @@ Issues = "https://github.com/svetonosniy88/StudyStudio/issues"
 test = ["pytest==9.1.1"]
 
 [tool.setuptools]
-packages = ["studyqueues"]
+packages = ["studyqueues", "cortex"]
 include-package-data = false
 
 [tool.setuptools.package-data]
+cortex = ["ui/*.qml", "ui/*.js", "ui/*.svg"]
 studyqueues = ["theme.qss", "workspace_dark.qss", "check.svg", "chevron-down.svg", "app.png", "app.ico", "learning_web/*", "learning_web/vendor/*", "learning_web/vendor/katex/*", "learning_web/vendor/katex/fonts/*", "studio_web/*.html", "studio_web/scripts/*.js", "studio_web/styles/*.css", "studio_web/assets/backgrounds/*.png", "studio_web/assets/vendor/*", "studio_web/assets/vendor/katex/*", "studio_web/assets/vendor/katex/fonts/*"]
 
 [tool.pytest.ini_options]

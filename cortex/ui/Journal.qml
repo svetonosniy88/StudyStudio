@@ -1,0 +1,169 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+Item {
+    id:journal
+    property var record:win.db.current
+    function layout(items){
+        let end=0,group=[],all=[]
+        for(const t of items.filter(t=>t.at&&t.status==="plan")){
+            let start=Number(t.at.slice(0,2))*60+Number(t.at.slice(-2))
+            if(start>=end){group=[];end=0}
+            let tile={entry:t,indexInGroup:group.length}
+            group.push(tile)
+            end=Math.max(end,start+Math.max(41,t.length||45))
+            for(const x of group)x.lanes=group.length
+            all.push(tile)
+        }
+        return all
+    }
+    function step(n){cx.act("select",{day:win.shift(win.db.selected,n)})}
+    Row {spacing:8
+        Repeater {model:["Лента","По часам","День","Неделя","Тренировка"]
+            Btn {required property string modelData;label:modelData;selected:win.journalTab===label;onClicked:win.journalTab=label}}
+    }
+    Row {anchors.right:parent.right;spacing:9
+        Btn {width:50;label:"‹";onClicked:journal.step(-1)}
+        Field {id:dateValue;width:167;text:win.db.selected;onAccepted:cx.act("select",{day:text})}
+        Btn {width:50;label:"›";onClicked:journal.step(1)}
+        Btn {label:"Сегодня";onClicked:cx.act("select",{day:win.db.today})}
+        Btn {label:"Добавить";icon:"\ue710";filled:true;onClicked:win.edit()}
+    }
+    Loader {
+        y:67;width:1406;height:677
+        sourceComponent:({"Лента":ribbon,"По часам":hours,"День":day,"Неделя":week,"Тренировка":workout})[win.journalTab]
+    }
+    Component {
+        id:ribbon
+        Item {
+            Row {
+                spacing:11
+                Repeater {
+                    model:win.db.cards
+                    Plate {
+                        id:card
+                        required property var modelData
+                        required property int index
+                        property bool today:modelData.day===win.db.today
+                        property bool past:modelData.day<win.db.today
+                        property color tone:today?win.hot:past?win.dim:win.cool
+                        width:191;height:593;cut:14;frame:today||index===2
+                        borderColor:h.containsMouse||frame?tone:win.line;mark:tone
+                        fillColor:today?"#241f1c":past?"#18191a":"#191e1e"
+                        Tag {x:18;y:20;text:card.modelData.weekday;color:card.tone;font.pixelSize:18}
+                        Tag {x:66;y:23;text:card.today?"СЕГОДНЯ":"";color:win.hot;font.pixelSize:13}
+                        Heading {x:15;y:52;text:card.modelData.title;font.pixelSize:23;width:163}
+                        Rectangle {x:16;y:104;width:159;height:3;color:win.line
+                            Rectangle {width:parent.width*Math.min(1,card.past?card.modelData.ws/win.db.settings.goal:card.modelData.load/480);height:3;color:card.tone}}
+                        Click {id:h;onClicked:win.day(card.modelData.day)}
+                        Column {x:15;y:130;spacing:15
+                            Repeater {
+                                model:card.modelData.items.slice(0,5)
+                                Item {
+                                    required property var modelData
+                                    width:163;height:63
+                                    Rectangle {width:3;height:53;color:parent.modelData.status==="failed"?win.red:parent.modelData.main?card.tone:win.line}
+                                    T {x:11;y:-4;width:150;font.pixelSize:15;maximumLineCount:2;wrapMode:Text.Wrap;text:parent.modelData.title;opacity:parent.modelData.status==="plan"?1:.57}
+                                    Tag {x:11;y:37;font.pixelSize:13;font.letterSpacing:0;color:card.tone;text:parent.modelData.status==="plan"?parent.modelData.at||win.sub(parent.modelData.subject):({done:"Готово",moved:"Перенесено",skip:"Неактуально",failed:"Не выполнено"})[parent.modelData.status]}
+                                }
+                            }
+                        }
+                        Tag {x:16;y:518;text:card.modelData.items.length>5?"Ещё "+(card.modelData.items.length-5):"";color:card.tone}
+                        Tag {x:16;y:551;font.letterSpacing:0;text:card.past||card.today?Math.floor(card.modelData.ws)+" WS":card.modelData.load?card.modelData.load+" мин":"Задач   "+card.modelData.items.length;color:card.tone}
+                        Btn {x:131;y:538;width:43;height:37;label:"+";onClicked:win.edit(Object.assign(cx.query("blank",{}),{day:card.modelData.day}))}
+                    }
+                }
+            }
+            WheelHandler {onWheel:event=>journal.step(event.angleDelta.y>0?-1:1)}
+            Row {y:620;spacing:12
+                Btn {label:"На 7 дней назад";onClicked:journal.step(-7)}
+                Btn {label:"На 7 дней вперёд";onClicked:journal.step(7)}
+                Btn {label:"Найти задачу";onClicked:win.form("Найти задачу")}
+            }
+            Tag {anchors.right:parent.right;y:633;text:"Колесо мыши   ·   Сдвиг на день"}
+        }
+    }
+    Component {
+        id:hours
+        Plate {
+            frame:true
+            Row {x:77;y:12
+                Repeater {model:win.db.cards
+                    Btn {required property var modelData;width:187;selected:modelData.day===win.db.selected
+                        label:modelData.weekday+"  "+win.date(modelData.day);onClicked:win.day(modelData.day)}}}
+            Flickable {x:12;y:67;width:1380;height:590;contentHeight:24*72;contentY:8*72;clip:true;boundsBehavior:Flickable.StopAtBounds
+                ScrollBar.vertical:ScrollBar{}
+                Repeater {model:24
+                    Item {required property int index;y:index*72;width:1380;height:72
+                        Tag {y:6;text:String(parent.index).padStart(2,"0")+":00"}
+                        Rectangle {height:1;width:parent.width;color:win.line}
+                    }}
+                Repeater {
+                    model:win.db.cards
+                    Item {
+                        id:col
+                        required property var modelData;required property int index
+                        x:65+index*187;width:187;height:1728
+                        Rectangle {width:1;height:parent.height;color:win.line}
+                        Click {onClicked:m=>win.edit(Object.assign(cx.query("blank",{}),{day:col.modelData.day,at:String(Math.floor(m.y/72)).padStart(2,"0")+":00",length:60}))}
+                        Repeater {model:journal.layout(col.modelData.items)
+                            Plate {required property var modelData
+                                property var eventEntry:modelData.entry
+                                x:4+modelData.indexInGroup*width;width:179/modelData.lanes;height:Math.max(46,(eventEntry.length||45)*1.2-3);cut:8
+                                y:(Number(eventEntry.at.slice(0,2))*60+Number(eventEntry.at.slice(-2)))*1.2
+                                fillColor:eventEntry.main?"#472a1f":"#1c3730";borderColor:eventEntry.main?win.hot:win.cool
+                                Tag {x:10;y:4;text:parent.eventEntry.at;color:parent.borderColor;font.pixelSize:13}
+                                T {x:10;y:19;width:parent.width-17;height:parent.height-22;wrapMode:Text.WordWrap;verticalAlignment:Text.AlignTop;font.pixelSize:15;text:parent.eventEntry.title}
+                                Click {onClicked:win.edit(parent.eventEntry)}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id:day
+        Item {
+            Plate {
+                width:705;height:677;frame:true
+                Heading {x:25;y:25;text:journal.record.title}
+                Btn {x:409;y:21;label:"Шаблоны";onClicked:win.form("Шаблоны")}
+                Btn {x:550;y:21;label:"Работа";icon:"\ue710";onClicked:win.form("Работа")}
+                ListView {x:26;y:93;width:650;height:447;clip:true;model:journal.record.items
+                    delegate:TaskRow {required property var modelData;width:650;entry:modelData}
+                    T {visible:!parent.count;text:"На этот день задач нет";color:win.dim}}
+                Rectangle {x:28;y:553;width:637;height:1;color:win.line}
+                Tag {x:28;y:581;color:win.dim;text:"ОТРАБОТАНО"}
+                Heading {x:28;y:605;text:win.mm(journal.record.seconds);font.pixelSize:35}
+                Heading {x:296;y:600;text:Math.floor(journal.record.ws)+" WS";color:win.cool}
+                Gauge {x:552;y:568;width:94;height:94;base:journal.record.ws;score:journal.record.ws}
+            }
+            Plate {
+                x:725;width:681;height:677;frame:true;mark:win.cool
+                Heading {x:25;y:25;text:"Запись дня"}
+                Tag {x:505;y:35;color:win.cool;text:"Автосохранение"}
+                Memo {x:25;y:85;width:631;height:400;key:"day"+win.db.selected;fallback:win.db.diary.text||"";hint:"События, наблюдения, выводы"}
+                Row {x:25;y:512;spacing:12
+                    Column {spacing:7;Tag {text:"Отбой"}Field {id:bed;width:137;placeholderText:"ЧЧ:ММ";text:win.db.diary.bedtime||""}}
+                    Column {spacing:7;Tag {text:"Подъём"}Field {id:wake;width:137;placeholderText:"ЧЧ:ММ";text:win.db.diary.wake||""}}
+                    Column {spacing:7;Tag {text:"Сон"}Field {id:sleep;width:137;placeholderText:"1–5";text:win.db.diary.sleep||""}}
+                    Column {spacing:7;Tag {text:"Продуктивность"}Field {id:progress;width:184;placeholderText:"1–5";text:win.db.diary.progress||""}}
+                }
+                Btn {x:25;y:603;label:"Сохранить показатели";onClicked:if(cx.act("rating",{bedtime:bed.text,wake:wake.text,sleep:sleep.text,progress:progress.text}))win.toast("Показатели сохранены")}
+            }
+        }
+    }
+    Component {
+        id:week
+        Plate {
+            frame:true
+            Heading {x:32;y:28;text:"Неделя   "+win.date(win.db.week)+" − "+win.date(win.shift(win.db.week,6))}
+            Memo {x:31;y:90;width:905;height:552;key:"week"+win.db.week;fallback:win.db.weekly.text||"";hint:"Итоги недели и планы"}
+            Column {x:976;y:90;spacing:13
+                Repeater {model:7;Btn {required property int index;width:387;height:65;label:["Пн","Вт","Ср","Чт","Пт","Сб","Вс"][index]+"     "+win.date(win.shift(win.db.week,index));selected:win.shift(win.db.week,index)===win.db.today;onClicked:win.day(win.shift(win.db.week,index))}}
+            }
+        }
+    }
+    Component {id:workout;Workout{}}
+}

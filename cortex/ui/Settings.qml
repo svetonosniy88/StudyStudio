@@ -1,0 +1,37 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+Item {
+    id:settings
+    property var cfg:win.db.settings
+    property bool splash:cfg.splash
+    Plate {
+        frame:true;width:695;height:744
+        Heading {x:29;y:24;text:"Режим работы"}
+        Column {
+            x:29;y:92;spacing:17
+            Row {T {width:457;height:44;text:"Строгое занятие, мин"}Field {id:minutes;width:171;text:settings.cfg.minutes}}
+            Row {T {width:457;height:44;text:"Дневная цель, WS"}Field {id:goal;width:171;text:settings.cfg.goal}}
+            Row {T {width:457;height:44;text:"Медитация, мин"}Field {id:meditation;width:171;text:settings.cfg.meditation}}
+            Row {T {width:457;height:44;text:"Время в пути по умолчанию, мин"}Field {id:travel;width:171;text:settings.cfg.travel}}
+            Tag {text:"Время до конкретных мест"}
+            Memo {id:places;width:628;height:150;fallback:Object.entries(settings.cfg.places).map(e=>e.join(" = ")).join("\n");hint:"Университет = 45\nБиблиотека = 30"}
+            Btn {label:"Заставка при запуске    "+(settings.splash?"Вкл":"Выкл");selected:settings.splash;onClicked:settings.splash=!settings.splash}
+        }
+        Btn {x:29;y:642;width:279;height:56;filled:true;label:"Сохранить";onClicked:cx.act("settings",{goal:goal.text,minutes:minutes.text,travel:travel.text,meditation:meditation.text,splash:settings.splash,places:places.text})}
+    }
+    Plate {
+        x:716;width:690;height:744;frame:true;mark:win.cool
+        Heading {x:29;y:24;text:"Профиль"}
+        T {x:29;y:91;width:628;height:69;text:win.db.path;wrapMode:Text.Wrap;color:win.dim;font.pixelSize:17}
+        Row {x:29;y:182;spacing:10
+            Btn {label:"Создать резервную копию";selected:true;tint:win.cool;onClicked:cx.act("backup",{})}
+            Btn {label:"Открыть папку";onClicked:cx.act("folder",{})}}
+        T {x:29;y:250;width:613;height:74;wrapMode:Text.WordWrap;font.pixelSize:16;color:win.dim;text:"Копия содержит материалы, журнал, текущий таймер и настройки. Для переноса на другое устройство используй снимок из папки backups."}
+        Heading {x:29;y:365;text:"Горячие клавиши"}
+        Column {x:29;y:441;spacing:19
+            Repeater {model:[["Ctrl + 1 … 6","Разделы"],["Ctrl + K","Палитра команд"],["Ctrl + N","Добавить задачу"],["Ctrl + пробел","Старт и пауза"],["Ctrl + Enter","Завершить занятие"],["F11","Полный экран"],["Esc","Назад"]]
+                Row {required property var modelData;Tag {width:229;text:parent.modelData[0];color:win.cool}T {text:parent.modelData[1];font.pixelSize:16}}}
+        }
+    }
+}
