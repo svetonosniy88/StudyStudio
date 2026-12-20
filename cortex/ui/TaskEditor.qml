@@ -58,7 +58,11 @@ Column {
         spacing:12
         Btn {filled:true;label:day.text!==f.entry.day&&f.entry.id?"Перенести":"Сохранить";onClicked:f.save()}
         Btn {visible:!f.entry.id;label:f.more?"Свернуть":"Уточнить";onClicked:f.more=!f.more}
-        Btn {label:"На день позже";onClicked:day.text=win.shift(f.entry.day,1)}
+        Btn {label:"На день позже";onClicked:{
+            const next=cx.query("nextDay",{day:day.text})
+            if(next)day.text=next
+            else win.toast("Проверь дату работы")
+        }}
         Btn {label:"Отметить неудачу";visible:!!f.entry.id&&day.text!==f.entry.day;selected:f.failed;onClicked:f.failed=!f.failed}
     }
 }

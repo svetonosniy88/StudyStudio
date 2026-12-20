@@ -6,7 +6,7 @@ Item {
     property var report:win.db.stats
     property var titles:({study:"Строгий",work:"Свободный",manual:"Ручная запись",walk:"Прогулка",exercise:"Разминка",meditation:"Медитация",music:"Музыка"})
     property real maximum:Math.max(win.db.settings.goal,...Object.values(report.days).map(day=>day.ws))
-    function elapsed(seconds){let minutes=Math.floor(seconds/60);return Math.floor(minutes/60)+" ч "+minutes%60+" мин"}
+    function elapsed(seconds){return win.elapsed(seconds)}
     Row {spacing:10
         Repeater {model:[1,7,30,90];Btn {required property int modelData;label:modelData===1?"Сегодня":modelData+" дней";selected:win.db.period===modelData;onClicked:cx.act("period",{days:modelData})}}
     }
@@ -20,7 +20,7 @@ Item {
         Heading {x:234;y:19;text:Math.round(stats.report.ws);color:win.cool;font.pixelSize:33}
         Tag {x:502;y:29;width:270;horizontalAlignment:Text.AlignRight;text:stats.elapsed(stats.report.seconds);font.pixelSize:18}
         Rectangle {x:33;y:303-199*win.db.settings.goal/stats.maximum;width:731;height:1;color:"#80593a"}
-        Tag {x:360;y:31;text:"Цель   "+win.db.settings.goal;color:win.gold}
+        Tag {x:335;y:31;text:"Цель в день   "+win.db.settings.goal;color:win.gold}
         Row {
             x:30;y:102
             Repeater {model:win.db.period
@@ -62,7 +62,7 @@ Item {
                 required property var modelData
                 width:528;height:91;color:hover.containsMouse?"#252726":"transparent"
                 T {x:4;y:11;width:363;text:win.date(parent.modelData.day)+"    "+(stats.titles[parent.modelData.kind]||parent.modelData.kind);font.pixelSize:18}
-                Tag {x:363;y:13;width:147;text:win.mm(parent.modelData.seconds);horizontalAlignment:Text.AlignRight;color:win.cool}
+                Tag {x:350;y:13;width:160;text:win.elapsed(parent.modelData.seconds);horizontalAlignment:Text.AlignRight;color:win.cool}
                 T {x:4;y:47;width:358;text:parent.modelData.note||parent.modelData.label||Object.keys(parent.modelData.parts||{}).map(s=>win.sub(s)).join(", ");color:win.dim;font.pixelSize:15}
                 Tag {x:357;y:49;width:150;horizontalAlignment:Text.AlignRight;text:parent.modelData.score?Math.round(parent.modelData.score)+" WS":"";color:win.gold}
                 Rectangle {y:90;width:parent.width;height:1;color:win.line}

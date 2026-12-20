@@ -83,6 +83,29 @@ def snapshot(source, target):
         staged.rename(target)
 
 
+def backup_profile(store, target):
+    """Stage a live backup on the destination volume before publishing it."""
+    target = Path(target).resolve()
+    target.parent.mkdir(exist_ok=True,parents=True)
+    if target.exists():
+        raise FileExistsError('Такой снимок уже существует.')
+    if store.db.in_transaction:
+        raise ValueError('Сначала завершите запись изменений.')
+    with tempfile.TemporaryDirectory(dir=target.parent) as directory:
+        staged = Path(directory)/'profile.sqlite3'
+        store.backup(staged)
+        with closing(sqlite3.connect(staged.as_uri()+'?mode=ro',uri=True)) as check:
+            if check.execute('PRAGMA integrity_check').fetchone()[0]!='ok':
+                raise ValueError('Проверка резервной копии не пройдена.')
+            check.execute('SELECT kind,id,day,payload FROM cx_entries LIMIT 1')
+            check.execute('SELECT id,topic_id,main FROM materials LIMIT 1')
+            if not check.execute("SELECT 1 FROM cx_kv WHERE key='version'").fetchone():
+                raise ValueError('В снимке отсутствует профиль Cortex.')
+        if target.exists():
+            raise FileExistsError('Такой снимок уже существует.')
+        staged.rename(target)
+
+
 def open_profile(directory, today, source=None, demo=False):
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
@@ -113,12 +136,47 @@ class Store(StudioStore):
                 kind TEXT NOT NULL, id TEXT NOT NULL, day TEXT NOT NULL,
                 payload TEXT NOT NULL, PRIMARY KEY(kind,id));
             CREATE INDEX IF NOT EXISTS cx_dates ON cx_entries(kind,day);
+            CREATE INDEX IF NOT EXISTS cx_recent_checks ON checks(material_id,at DESC);
+            CREATE INDEX IF NOT EXISTS cx_open_deadlines ON cx_entries(json_extract(payload,'$.due'))
+                WHERE kind='task' AND json_extract(payload,'$.due')!='' AND json_extract(payload,'$.status')='plan';
+            CREATE TABLE IF NOT EXISTS cx_task_search (
+                id TEXT PRIMARY KEY, day TEXT NOT NULL, words TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS cx_search_order ON cx_task_search(day,id);
+            CREATE TRIGGER IF NOT EXISTS cx_forget_task AFTER DELETE ON cx_entries
+                WHEN OLD.kind='task' BEGIN DELETE FROM cx_task_search WHERE id=OLD.id; END;
+            CREATE TRIGGER IF NOT EXISTS cx_invalidate_task AFTER UPDATE ON cx_entries
+                WHEN OLD.kind='task' BEGIN DELETE FROM cx_task_search WHERE id=OLD.id; END;
         """)
+        self._subjects = {r[0]:r[1]+' '+r[2] for r in self.db.execute('SELECT id,name,short FROM subjects')}
         if not self.get('version'):
             self.migrate(today, demo)
         with self.db:
             self.add_refreshers()
         self.settings = {**DEFAULTS, **self.get('settings', {})}
+
+        # Existing profiles and edits made by earlier versions may have unindexed rows.
+        with self.db:
+            missing = self.db.execute("""SELECT payload FROM cx_entries AS e WHERE kind='task'
+                AND NOT EXISTS(SELECT 1 FROM cx_task_search AS t WHERE t.id=e.id) ORDER BY e.rowid""").fetchall()
+            for row in missing:
+                self.index_task(json.loads(row[0]))
+
+    @staticmethod
+    def search_key(text):
+        return text.casefold().replace('ё','е')
+
+    def index_task(self, task):
+        fields = [str(task.get(k) or '') for k in ('title','day','due','place','group','note','at','subject')]
+        fields.append(self._subjects.get(task.get('subject'),''))
+        self.db.execute("INSERT INTO cx_task_search(id,day,words) VALUES (?,?,?)",
+                        (task['id'],task['day'],self.search_key('\n'.join(fields))))
+
+    def search_tasks(self, text, lo='', offset=0, limit=60):
+        """Search normalized text, decoding only one page of full records."""
+        rows = self.db.execute("""SELECT id FROM cx_task_search WHERE day>=? AND instr(words,?)>0
+            ORDER BY day DESC,id DESC LIMIT ? OFFSET ?""",
+            (lo,self.search_key(text.strip()),limit,offset))
+        return [self.one('task',row[0]) for row in rows]
 
     def add_refreshers(self):
         if not self.db.execute("SELECT 1 FROM materials WHERE id IN ('ma-archive-theory-15','tv-archive-theory-41')").fetchone():
@@ -207,10 +265,14 @@ class Store(StudioStore):
         self.db.execute('INSERT INTO cx_entries VALUES (?,?,?,?) ON CONFLICT(kind,id) '
                         'DO UPDATE SET day=excluded.day,payload=excluded.payload',
                         (kind, entry['id'], entry['day'], encoded(entry)))
+        if kind=='task':
+            self.index_task(entry)
         return entry
 
-    def one(self, kind, key):
+    def one(self, kind, key, *, missing_ok=False):
         row = self.db.execute('SELECT payload FROM cx_entries WHERE kind=? AND id=?', (kind,key)).fetchone()
+        if not row and missing_ok:
+            return None
         if not row:
             raise ValueError('Запись не найдена.')
         return json.loads(row[0])
@@ -303,6 +365,8 @@ class Store(StudioStore):
             self.save('task',dict(old,id=uuid4().hex,status='failed' if fields.get('failed') else 'moved',
                                   due='',repeat='',parent='',movedTo=t['day']))
             t.update(status='plan',moves=t['moves']+1)
+        if old and '_' in t['id'] and any(old.get(k)!=t.get(k) for k in TASK if k!='status'):
+            t['customized']=True
         if t['parent']:
             parent = self.one('task',t['parent'])
             if parent['id']==t['id'] or parent['parent']:
@@ -314,9 +378,14 @@ class Store(StudioStore):
             self.db.execute("DELETE FROM cx_entries WHERE kind='rule' AND id=?", (t['id'],))
         if old.get('repeat') and (old['repeat']!=t['repeat'] or t['status']=='skip' or old['day']!=t['day']):
             self.db.execute("""DELETE FROM cx_entries WHERE kind='task' AND id GLOB ?
+                            AND coalesce(json_extract(payload,'$.customized'),0)=0
                             AND day>? AND json_extract(payload,'$.status')='plan'""",
                             (t['id']+'_*',max(old['day'],self.current_day)))
-        if t['parent']:
+        for parent_id in {old.get('parent'),t['parent']} - {'',None}:
+            parent = self.one('task',parent_id)
+            if not self.db.execute("""SELECT 1 FROM cx_entries WHERE kind='task'
+                    AND json_extract(payload,'$.parent')=?""",(parent_id,)).fetchone():
+                continue
             parent['status'] = 'done' if not self.db.execute(
                 """SELECT 1 FROM cx_entries WHERE kind='task' AND json_extract(payload,'$.parent')=?
                 AND json_extract(payload,'$.status') NOT IN ('done','skip')""",(parent['id'],)).fetchone() else 'plan'
@@ -466,7 +535,7 @@ class Store(StudioStore):
                               items=items,highlights=highlights,forecast=forecast(day, items, self.settings),
                               **shown.get(day,dict(seconds=0,ws=0))))
         home = ordered(self.rows('task',today,today))
-        due = [json.loads(row[0]) for row in self.db.execute("""SELECT payload FROM cx_entries WHERE kind='task'
+        due = [json.loads(row[0]) for row in self.db.execute("""SELECT payload FROM cx_entries INDEXED BY cx_open_deadlines WHERE kind='task'
                 AND json_extract(payload,'$.due')!='' AND json_extract(payload,'$.status')='plan'
                 ORDER BY json_extract(payload,'$.due')""")]
         overdue = [task for task in due if task['due'] < today]
@@ -480,6 +549,8 @@ class Store(StudioStore):
             travel = travel_for(t, self.settings)
             t['start'] = datetime.fromisoformat(t['day']+'T'+t['at']).timestamp()
             t['leave'] = t['start'] - (travel*60 if t['kind']=='event' else 0)
+            t['leaveDay'] = datetime.fromtimestamp(t['leave']).date().isoformat()
+        agenda.sort(key=lambda item:(item['leave'],item['start']))
         return dict(today=today,selected=selected,cards=cards,current=cards[2],home=home,due=upcoming,overdue=overdue,
                     carry=carry,agenda=agenda,stats=stats,ws=stats['days'].get(today,{}).get('ws',0),
                     settings=self.settings,templates=templates(self.get('templates',{})),undo=bool(self.get('undo')),

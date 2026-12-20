@@ -91,13 +91,22 @@ Plate {
             property var checked:[]
             property bool carry:dlg.name==="Со вчера"
             property bool search:dlg.name==="Найти задачу"
+            property int offset:0
+            property string phrase:""
+            property var matches:search?cx.query("search",{text:phrase,offset:offset,lookahead:true}):[]
             property bool overdue:dlg.name==="Просроченные сроки"
             property bool deadlines:dlg.name==="Сроки"||overdue
             spacing:12
-            Field {id:filter;width:754;visible:pick.search;placeholderText:"Название, группа, предмет или дата"}
+            Field {id:filter;objectName:"taskQuery";width:754;visible:pick.search;placeholderText:"Название, группа, предмет или дата"
+                Component.onCompleted:if(visible)forceActiveFocus()
+                onTextEdited:delay.restart()
+                onAccepted:{delay.stop();pick.offset=0;pick.phrase=text}}
+            Timer {id:delay;interval:140;onTriggered:{pick.offset=0;pick.phrase=filter.text}}
             ListView {
-                width:754;height:452;clip:true
-                model:pick.search?cx.query("search",{text:filter.text}):pick.carry?win.db.carry:pick.deadlines?(pick.overdue?win.db.overdue:win.db.due):win.db.home.filter(t=>t.status==="plan"&&!win.c.tasks.includes(t.id))
+                objectName:"taskMatches";width:754;height:452;clip:true;enabled:!delay.running
+                onModelChanged:positionViewAtBeginning()
+                ScrollBar.vertical:ScrollBar {}
+                model:pick.search?pick.matches.slice(0,60):pick.carry?win.db.carry:pick.deadlines?(pick.overdue?win.db.overdue:win.db.due):win.db.home.filter(t=>t.status==="plan"&&!win.c.tasks.includes(t.id))
                 delegate:Item {
                     required property var modelData
                     width:754;height:57
@@ -112,6 +121,11 @@ Plate {
                     }}
                 }
                 T {visible:parent.count===0;text:"Нет подходящих задач";color:win.dim}
+            }
+            Row {spacing:12;visible:pick.search && (pick.offset>0||pick.matches.length>60);enabled:!delay.running
+                Btn {label:"Назад";enabled:pick.offset>0;onClicked:pick.offset-=60}
+                Tag {width:494;height:44;horizontalAlignment:Text.AlignHCenter;text:"Задачи  "+(pick.offset+1)+" – "+(pick.offset+Math.min(60,pick.matches.length))}
+                Btn {objectName:"nextTasks";label:"Дальше";enabled:pick.matches.length>60;onClicked:pick.offset+=60}
             }
             Row {spacing:12;visible:pick.carry
                 Btn {filled:true;label:"Перенести выбранные";onClicked:dlg.save("carry",{ids:pick.checked})}

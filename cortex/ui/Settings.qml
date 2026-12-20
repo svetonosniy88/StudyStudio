@@ -34,7 +34,7 @@ Item {
         Row {x:29;y:182;spacing:10
             Btn {label:"Создать резервную копию";selected:true;tint:win.cool;onClicked:cx.act("backup",{})}
             Btn {label:"Открыть папку";onClicked:cx.act("folder",{})}}
-        T {x:29;y:250;width:613;height:74;wrapMode:Text.WordWrap;font.pixelSize:16;color:win.dim;text:"Копия содержит материалы, журнал, текущий таймер и настройки. Для переноса на другое устройство используй снимок из папки backups."}
+        T {x:29;y:245;width:625;height:104;wrapMode:Text.WordWrap;font.pixelSize:16;color:win.dim;text:"Снимок включает журнал, материалы, таймер и настройки. Перед сохранением Cortex проверяет целостность копии. Файл в папке backups не зашифрован. Для переноса используй ImportCortex.cmd."}
         Heading {x:29;y:365;text:"Горячие клавиши"}
         Column {x:29;y:441;spacing:19
             Repeater {model:[["Ctrl + 1 … 6","Разделы"],["Ctrl + K","Палитра команд"],["Ctrl + N","Добавить задачу"],["Ctrl + пробел","Старт и пауза"],["Ctrl + Enter","Завершить занятие"],["F11","Полный экран"],["Esc","Назад"]]

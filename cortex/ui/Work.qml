@@ -153,10 +153,9 @@ Item {
                 borderColor:hover.containsMouse?mark:win.line
                 Tag {x:32;y:28;text:"0"+(parent.index+1)+"    "+parent.modelData.short.toUpperCase();color:parent.mark;font.pixelSize:17}
                 Stripes {visible:!parent.modelData.exam_date;x:parent.width-108;y:30;height:12;tint:parent.mark}
-                T {x:30;y:59;width:parent.width-83;height:86;wrapMode:Text.WordWrap;maximumLineCount:2;font.family:win.display;font.bold:true;font.pixelSize:33;text:parent.modelData.name}
+                T {x:30;y:52;width:parent.width-62;height:76;wrapMode:Text.WordWrap;maximumLineCount:2;font.family:win.display;font.bold:true;font.pixelSize:parent.height>=360?33:29;text:parent.modelData.name}
                 T {
-                    visible:parent.height>=360
-                    x:32;y:147;width:parent.width-64;height:Math.max(0,parent.height-320)
+                    x:32;y:114;width:parent.width-64;height:Math.max(46,parent.height-277)
                     color:win.dim;wrapMode:Text.WordWrap;maximumLineCount:2;font.pixelSize:18
                     property var target:subjectCard.last||subjectCard.nextItem
                     text:target?(subjectCard.last?"Продолжить":"К изучению")+"  ·  "+(target.kind==="practice"?"Практика":"Теория")+" № "+target.number+"   "+target.title:""
@@ -215,7 +214,7 @@ Item {
                     y:items.contentY,ids:items.model.map(t=>t.id),low:lower.text,high:upper.text}
             }
             Btn {width:52;icon:"\ue72b";onClicked:work.back()}
-            Heading {x:78;y:3;width:178;text:work.meta?.short||""}
+            Heading {x:69;y:3;width:187;font.pixelSize:23;fontSizeMode:Text.HorizontalFit;minimumPixelSize:16;text:work.meta?.short||""}
             Row {x:258;spacing:8
                 Btn {objectName:"resumeRound";visible:!!work.meta?.unfinished;width:199;selected:true;tint:win.cool
                     label:"Продолжить · "+(work.meta?.unfinished||0);onClicked:{snapshot();work.resume()}}
@@ -232,14 +231,23 @@ Item {
             }
             Plate {
                 y:67;width:parent.width;height:parent.height-67;frame:true
-                Field {id:filter;x:26;y:24;width:parent.width-769;text:win.catalogue.search;placeholderText:"Название или номер билета"}
+                Field {id:filter;objectName:"catalogueQuery";x:26;y:24;width:parent.width-769;text:win.catalogue.search
+                    placeholderText:"Название или точный номер";rightPadding:112
+                    property string term:text.trim().toLowerCase().replace(/ё/g,"е")
+                    property bool numeric:/^№?\s*\d+$/.test(term)
+                    property int numberValue:numeric?Number(term.replace(/^№\s*/,"")):-1
+                    onAccepted:if(items.count===1){snapshot();win.ticket=items.model[0].id}
+                    Tag {anchors.right:parent.right;anchors.rightMargin:12;height:parent.height;color:items.count?win.cool:win.gold
+                        visible:!!filter.term;text:"Найдено "+items.count;font.letterSpacing:0}
+                }
                 Pick {id:topic;x:parent.width-724;y:24;width:430;currentIndex:win.catalogue.topic;model:["Все темы"].concat(work.topics.map(t=>t.title))}
                 Pick {id:kind;objectName:"catalogueFilter";x:parent.width-276;y:24;width:247;currentIndex:win.catalogue.kind;model:["Все материалы","Теория","Практика","Пилотная подборка","С моделью"]}
-                ListView {id:items;x:26;y:95;width:parent.width-51;height:parent.height-124;clip:true
+                ListView {id:items;objectName:"catalogueResults";x:26;y:95;width:parent.width-51;height:parent.height-124;clip:true
                     Component.onCompleted:Qt.callLater(function(){if(items)items.contentY=Math.min(win.catalogue.y,Math.max(0,items.contentHeight-items.height))})
                     model:work.subset.filter(t=>(!kind.currentIndex || (kind.currentIndex===3?t.pilot:kind.currentIndex===4?Library.pick(t.id)>=0:t.kind===(kind.currentIndex===1?"theory":"practice")))
                         &&(!topic.currentIndex || t.topic_id===work.topics[topic.currentIndex-1]?.id)
-                        &&(t.number+" "+t.title).toLowerCase().includes(filter.text.toLowerCase()))
+                        &&(filter.numeric?t.topic_id!=="cx-review"&&t.number===filter.numberValue:
+                            (t.number+" "+t.title).toLowerCase().replace(/ё/g,"е").includes(filter.term)))
                     delegate: Rectangle {
                         required property var modelData
                         width:items.width-3;height:75;color:hover.containsMouse?"#292b2a":"transparent"
@@ -255,7 +263,13 @@ Item {
                         }}
                     }
                     ScrollBar.vertical:ScrollBar{}
-                    T {visible:items.count===0;text:"В этой выборке нет материалов.";color:win.dim}
+                    Column {
+                        visible:items.count===0;spacing:16
+                        T {text:"В этой выборке нет материалов.";color:win.dim}
+                        Btn {objectName:"resetFilters";label:"Сбросить поиск и фильтры"
+                            visible:!!filter.term||topic.currentIndex>0||kind.currentIndex>0
+                            onClicked:{filter.clear();topic.currentIndex=0;kind.currentIndex=0;filter.forceActiveFocus()}}
+                    }
                 }
             }
         }

@@ -5,8 +5,8 @@ Item {
     id:home
     property var tasks:win.db.home.filter(t=>t.main && t.status==="plan")
     property int done:win.db.home.filter(t=>t.main && t.status==="done").length
-    property var upcoming:win.db.agenda.filter(t=>t.start>=win.c.epoch-900).sort((a,b)=>a.start-b.start)
-    property var nextEvent:upcoming[0]||null
+    property var nextEvent:win.db.agenda.find(t=>t.start>=win.c.epoch) ||
+                           win.db.agenda.slice().reverse().find(t=>t.start>=win.c.epoch-900) || null
     property int delta:nextEvent?nextEvent.leave-win.c.epoch:0
     property color urgency:delta<=300?win.hot:win.cool
     Plate {
@@ -65,9 +65,10 @@ Item {
             x:27;y:74;width:474;height:110;cut:12
             property var e:home.nextEvent
             borderColor:e?home.urgency:win.line;fillColor:e?Qt.alpha(home.urgency,.055):win.color
-            Tag {x:19;y:15;text:!eventBlock.e?"НЕТ СОБЫТИЙ":(eventBlock.e.kind==="event"?"ВЫХОД  ":"НАЧАЛО  ")+Qt.formatTime(new Date(eventBlock.e.leave*1000),"hh:mm");color:home.urgency}
+            Tag {x:19;y:15;text:!eventBlock.e?"НЕТ СОБЫТИЙ":(eventBlock.e.kind==="event"?"ВЫХОД  ":"НАЧАЛО  ")+Qt.formatTime(new Date(eventBlock.e.leave*1000),"hh:mm")+
+                (eventBlock.e.leaveDay!==win.db.today?"   "+win.date(eventBlock.e.leaveDay):"");color:home.urgency}
             T {x:19;y:49;width:277;height:35;font.pixelSize:20;text:eventBlock.e?.title||"Расписание свободно"}
-            T {x:292;y:29;width:161;horizontalAlignment:Text.AlignRight;text:!eventBlock.e?"":home.delta<=0?(eventBlock.e.start>win.c.epoch?"Пора выходить":"Сейчас"):win.mm(home.delta);font.family:win.display;font.bold:true;font.pixelSize:home.delta<=0?21:40;color:home.urgency}
+            T {objectName:"eventCountdown";x:285;y:29;width:168;height:48;horizontalAlignment:Text.AlignRight;text:!eventBlock.e?"":home.delta<=0?(eventBlock.e.start>win.c.epoch?"Пора выходить":"Сейчас"):home.delta>=3600?win.elapsed(home.delta):win.mm(home.delta);font.family:win.display;font.bold:true;font.pixelSize:home.delta<=0?21:home.delta>=3600?26:40;color:home.urgency}
             Click {onClicked:if(eventBlock.e)win.edit(eventBlock.e)}
         }
         ListView {

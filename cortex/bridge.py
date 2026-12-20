@@ -1,4 +1,6 @@
 from datetime import datetime
+from contextlib import contextmanager
+from copy import deepcopy
 import json
 import re
 import sqlite3
@@ -9,7 +11,7 @@ from PySide6.QtCore import QObject, Property, QTimer, Signal, Slot, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from studyqueues.learning_store import GRADES
 from .clock import Focus, duration, decimal, workday
-from .storage import check_day, check_time, shift, TASK, ROOT
+from .storage import backup_profile, check_day, check_time, shift, TASK, ROOT
 from .study import PILOT, exercises, export_text
 from .planning import LIMITS, template_row
 from . import series, warmup
@@ -24,6 +26,7 @@ class Bridge(QObject):
     message = Signal(str)
     alert = Signal(str,bool)
     stepChanged = Signal(str)
+    savingChanged = Signal()
 
     def __init__(self, store, now=datetime.now):
         super().__init__()
@@ -42,6 +45,9 @@ class Bridge(QObject):
         self.refresh()
         self.refresh_clock()
         self.pending = {}
+        self.write_failed = False
+        self.closed = False
+        self.last_saved = self.focus.elapsed
         self.writer = QTimer(self,interval=220,singleShot=True)
         self.writer.timeout.connect(self.flush)
         self.ticker = QTimer(self,interval=500)
@@ -51,6 +57,10 @@ class Bridge(QObject):
     @Property('QVariantMap', notify=changed)
     def data(self):
         return self._data
+
+    @Property(str,notify=savingChanged)
+    def saving(self):
+        return 'error' if self.write_failed else 'pending' if self.pending else 'saved'
 
     @Property('QVariantMap', notify=pulse)
     def clock(self):
@@ -87,7 +97,13 @@ class Bridge(QObject):
         self._data = self.store.plan(self.today,self.selected,self.period)
         self._data['path'] = str(self.store.directory)
         self._data['period'] = self.period
-        self._data['linked'] = [self.store.one('task',key) for key in self.focus.state['tasks']]
+        linked = []
+        for key in self.focus.state['tasks']:
+            task = self.store.one('task',key,missing_ok=True)
+            if task is not None:
+                linked.append(task)
+        self.focus.state['tasks'] = [row['id'] for row in linked]
+        self._data['linked'] = linked
         self.changed.emit()
 
     def reset_workday(self):
@@ -104,7 +120,7 @@ class Bridge(QObject):
         rest = self.rest or {}
         left = max(0,rest.get('end',0)-stamp)
         value = dict(strict=state['strict'],seconds=f.elapsed,limit=state['limit'] or self.store.settings['minutes']*60,
-                     active=bool(state['start']),running=f.running,subject=state['subject'],tasks=state['tasks'],
+                     active=bool(state['start']),running=f.running,subject=state['subject'],tasks=list(state['tasks']),
                      rest=rest.get('kind',''),left=left,span=rest.get('span',0),day=state.get('day',self.today),
                      epoch=stamp,wall=now.strftime('%H:%M:%S'))
         value['warmup'] = warmup.view(rest['routine'],stamp) if 'routine' in rest else {}
@@ -120,15 +136,39 @@ class Bridge(QObject):
         self.store.put('focus',self.focus.state)
         self.store.put('rest',self.rest)
 
-    @Slot()
+    @contextmanager
+    def session_transaction(self):
+        # A failed COMMIT must not leave the UI one action ahead of the database.
+        f = self.focus
+        previous = (deepcopy(f.state),f.running,f.last,f.selected,deepcopy(self.rest),
+                    self.store.settings,self.today,self.selected,self.period,self.alarms.copy())
+        try:
+            with self.store.db:
+                yield
+        except Exception:
+            (f.state,f.running,f.last,f.selected,self.rest,self.store.settings,
+             self.today,self.selected,self.period,self.alarms) = previous
+            raise
+
+    @Slot(result=bool)
     def close(self):
+        if self.closed:
+            return True
+        self.flush()
+        if self.pending:
+            return False
+        try:
+            with self.session_transaction():
+                self.focus.pause()
+                self.sync_warmup(self.now(), 'pause')
+                self.persist()
+        except (sqlite3.Error,OSError,ValueError) as exc:
+            self.message.emit('Не удалось закрыть профиль. '+str(exc))
+            return False
         self.ticker.stop()
         self.writer.stop()
-        self.flush()
-        self.focus.pause()
-        with self.store.db:
-            self.sync_warmup(self.now(), 'pause')
-            self.persist()
+        self.closed = True
+        return True
 
     def sync_warmup(self, now, command=None, expected=None):
         if not self.rest or 'routine' not in self.rest:
@@ -169,17 +209,29 @@ class Bridge(QObject):
     @Slot()
     def tick(self):
         try:
-            self._tick()
+            with self.session_transaction():
+                dirty, refresh, transition, notices = self._tick()
+            if dirty:
+                self.last_saved = self.focus.elapsed
+            if refresh:
+                self.refresh()
+            self.refresh_clock()
+            if transition and self.rest:
+                self.stepChanged.emit(transition)
+            for text,home in notices:
+                self.alert.emit(text,home)
         except (sqlite3.Error,OSError,ValueError) as e:
-            self.focus.running = False
-            self.message.emit(str(e))
+            # Rollback restores the last tick. Credit elapsed time in RAM before pausing.
+            self.focus.pause()
+            self.refresh_clock()
+            self.message.emit('Ошибка записи. Таймер на паузе. '+str(e))
 
     def _tick(self):
         now = self.now()
         stamp = int(now.timestamp())
         day = workday(now)
         f = self.focus
-        dirty = f.tick() and (f.elapsed%5==0 or not f.running)
+        dirty = f.tick() and (abs(f.elapsed-self.last_saved)>=5 or not f.running)
         refresh = False
         if day!=self.today:
             if self.today==self.selected:
@@ -214,19 +266,16 @@ class Bridge(QObject):
                 notices.append((('Пора выходить · ' if outdoor else 'Начало · ')+e['title'],outdoor))
                 dirty=True
         if dirty:
-            with self.store.db:
-                self.persist()
-        if refresh:
-            self.refresh()
-        self.refresh_clock()
-        if transition and self.rest:
-            self.stepChanged.emit(transition)
-        for text,home in notices:
-            self.alert.emit(text,home)
+            self.persist()
+        return dirty, refresh, transition, notices
 
     @Slot(str,'QVariantMap',result='QVariant')
     def query(self, name, args):
         s = self.store
+        if name=='metrics':
+            day = check_day(args['day'])
+            key = 'metrics:'+day
+            return self.pending.get(key) or s.get('draft:'+key) or s.get('days'+day,{})
         if name in ('round','report'):
             return s.get(name+':'+args['subject'])
         if name=='warmup':
@@ -261,9 +310,13 @@ class Bridge(QObject):
             m['links'] = list(dict.fromkeys(links + m['parents']))
             return m
         if name=='search':
-            return [json.loads(r[0]) for r in s.db.execute("""SELECT payload FROM cx_entries WHERE kind='task'
-                AND day>=? ORDER BY day DESC""",(args.get('lo',''),))
-                    if args.get('text','').casefold() in r[0].casefold()]
+            return s.search_tasks(args.get('text',''),args.get('lo',''),max(0,int(args.get('offset',0))),
+                                  61 if args.get('lookahead') else 60)
+        if name=='nextDay':
+            try:
+                return check_day(shift(check_day(args['day']),1))
+            except ValueError:
+                return ''
         if name=='shift':
             return shift(args['day'],args['n'])
         if name=='tasks':
@@ -281,9 +334,32 @@ class Bridge(QObject):
 
     @Slot(str,str)
     def write(self,key,value):
+        was_empty = not self.pending
         self.pending[key] = value
+        if was_empty:
+            self.savingChanged.emit()
         if not self.writer.isActive():
             self.writer.start()
+
+    @Slot(str,'QVariantMap')
+    def metrics(self,day,values):
+        self.write('metrics:'+check_day(day),{k:str(values.get(k,'')) for k in ('bedtime','wake','sleep','progress')})
+
+    def save_metrics(self, day, values):
+        record = self.store.get('days'+day,{})
+        invalid = False
+        for key,value in values.items():
+            try:
+                if key in ('bedtime','wake'):
+                    check_time(value)
+                elif value not in ('','1','2','3','4','5'):
+                    raise ValueError
+            except ValueError:
+                invalid = True
+            else:
+                record[key] = value
+        self.store.put('days'+day,record)
+        self.store.put('draft:metrics:'+day,values if invalid else None)
 
     @Slot()
     def flush(self):
@@ -291,9 +367,16 @@ class Bridge(QObject):
             if self.pending:
                 with self.store.db:
                     for key,value in self.pending.items():
-                        self.store.put('draft:'+key,value)
+                        if key.startswith('metrics:'):
+                            self.save_metrics(key[8:],value)
+                        else:
+                            self.store.put('draft:'+key,value)
                 self.pending.clear()
+                self.write_failed = False
+                self.savingChanged.emit()
         except sqlite3.Error as e:
+            self.write_failed = True
+            self.savingChanged.emit()
             self.message.emit('Не удалось сохранить текст. '+str(e))
             self.writer.start(1500)
 
@@ -303,10 +386,19 @@ class Bridge(QObject):
             self.flush()
             if self.pending:
                 return False
-            with self.store.db:
+            with self.session_transaction():
                 update = self.dispatch(name,args)
-                if name in ('toggle','mode','finish','choose','correct','rest','return','attach','free','warmup','reminder','settings'):
+                persist = name in ('toggle','mode','finish','choose','correct','rest','return','attach','free','warmup','reminder','settings','backup')
+                if persist:
                     self.persist()
+            if persist:
+                self.last_saved = self.focus.elapsed
+            if name in ('importCatalogue','editMaterial','mark','startRound','gradeExercise','grade'):
+                self.load_catalogue()
+            if name=='backup':
+                p = self.store.directory/'backups'/self.now().strftime('CORTEX-%Y%m%d-%H%M%S-%f.sqlite3')
+                backup_profile(self.store,p)
+                self.message.emit('Снимок проверен · '+p.name)
             if update:
                 self.refresh()
             self.refresh_clock()
@@ -453,10 +545,10 @@ class Bridge(QObject):
                 if str(a[k]) not in ('','1','2','3','4','5'):
                     raise ValueError('Оценки от 1 до 5.')
             s.put('days'+self.selected,{**entry,**a})
+            s.put('draft:metrics:'+self.selected,None)
             return True
         elif name=='importCatalogue':
             s.import_catalogue(CATALOGUE)
-            self.load_catalogue()
             self.message.emit('Учебные материалы загружены')
         elif name=='copyMaterial':
             ticket = s.material(a['id'])
@@ -467,17 +559,13 @@ class Bridge(QObject):
             self.message.emit('Условие скопировано' if 'exercise' in a or a.get('challenge') else 'Билет скопирован')
         elif name=='editMaterial':
             s.edit_material(a)
-            self.load_catalogue()
             self.message.emit('Материал сохранён')
         elif name=='mark':
             s.set_status(a['id'],int(a['status']),bool(a['secured']))
-            self.load_catalogue()
         elif name=='startRound':
             series.begin(s,a['subject'],a['mode'],a['cards'],a.get('replace'))
-            self.load_catalogue()
         elif name in ('grade','gradeExercise'):
             series.record(s,a,name=='gradeExercise')
-            self.load_catalogue()
         elif name=='settings':
             cfg = s.settings.copy()
             if 'warmupMinutes' in a:
@@ -506,14 +594,7 @@ class Bridge(QObject):
             self.message.emit('Настройки сохранены')
             return True
         elif name=='backup':
-            # SQLite backup must start outside a write transaction.
-            with s.db:
-                f.tick()
-                self.persist()
-            p = s.directory/'backups'/now.strftime('CORTEX-%Y%m%d-%H%M%S-%f.sqlite3')
-            p.parent.mkdir(exist_ok=True)
-            s.backup(p)
-            self.message.emit('Снимок сохранён · '+p.name)
+            f.tick()
         elif name=='folder':
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(s.directory)))
         else:

@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 Window {
     id: win
     title: "CORTEX"
+    onClosing:close=>{close.accepted=cx.close()}
     width: 1366; height:768; minimumWidth:960; minimumHeight:540
     visibility: windowed ? Window.Windowed : Window.FullScreen
     color:"#101112"
@@ -85,6 +86,11 @@ Window {
     property string subName:sub(c.subject)
     function sub(id){return lib.subjects.find(s=>s.id===id)?.short||""}
     function mm(s){return String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0")}
+    function elapsed(s){
+        const h=Math.floor(s/3600),m=Math.floor(s/60)%60,r=s%60
+        if(h)return h+" ч "+String(m).padStart(2,"0")+" мин"
+        return m+" мин"+(r?" "+r+" с":"")
+    }
     function date(d){return d?d.slice(8,10)+"."+d.slice(5,7):""}
     function span(minutes){
         return Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0")

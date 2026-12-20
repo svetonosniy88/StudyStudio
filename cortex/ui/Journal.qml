@@ -150,22 +150,40 @@ Item {
                     T {visible:!parent.count;text:"На этот день задач нет";color:win.dim}}
                 Rectangle {x:28;y:553;width:637;height:1;color:win.line}
                 Tag {x:28;y:581;color:win.dim;text:"ОТРАБОТАНО"}
-                Heading {x:28;y:605;text:win.mm(journal.record.seconds);font.pixelSize:35}
-                Heading {x:296;y:600;text:Math.floor(journal.record.ws)+" WS";color:win.cool}
+                T {x:28;y:603;width:260;text:win.elapsed(journal.record.seconds);font.pixelSize:31;font.bold:true}
+                Tag {x:296;y:581;color:win.dim;text:"ЦЕЛЬ   "+win.db.settings.goal+" WS"}
+                Heading {x:296;y:603;width:245;text:Math.floor(100*journal.record.ws/win.db.settings.goal)+" %";color:win.cool;font.pixelSize:31}
                 Gauge {x:552;y:568;width:94;height:94;base:journal.record.ws;score:journal.record.ws}
             }
             Plate {
                 x:725;width:681;height:677;frame:true;mark:win.cool
                 Heading {x:25;y:25;text:"Запись дня"}
-                Tag {x:505;y:35;color:win.cool;text:"Автосохранение"}
+                Tag {anchors.right:parent.right;anchors.rightMargin:26;y:35
+                    color:cx.saving==="error"?win.red:cx.saving==="pending"||metrics.invalid?win.gold:win.cool
+                    text:cx.saving==="error"?"Не сохранено":cx.saving==="pending"?"Сохраняю…":metrics.invalid?"Есть черновик":"Сохранено"}
                 Memo {x:25;y:85;width:631;height:400;key:"day"+win.db.selected;fallback:win.db.diary.text||"";hint:"События, наблюдения, выводы"}
-                Row {x:25;y:512;spacing:12
-                    Column {spacing:7;Tag {text:"Отбой"}Field {id:bed;width:137;placeholderText:"ЧЧ:ММ";text:win.db.diary.bedtime||""}}
-                    Column {spacing:7;Tag {text:"Подъём"}Field {id:wake;width:137;placeholderText:"ЧЧ:ММ";text:win.db.diary.wake||""}}
-                    Column {spacing:7;Tag {text:"Сон"}Field {id:sleep;width:137;placeholderText:"1–5";text:win.db.diary.sleep||""}}
-                    Column {spacing:7;Tag {text:"Продуктивность"}Field {id:progress;width:184;placeholderText:"1–5";text:win.db.diary.progress||""}}
+                Row {id:metrics;x:25;y:512;spacing:12
+                    property string day:win.db.selected
+                    property var record:cx.query("metrics",{day:day})
+                    property bool invalid:!bed.valid||!wake.valid||!sleep.valid||!progress.valid
+                    function save(){cx.metrics(day,{bedtime:bed.text,wake:wake.text,sleep:sleep.text,progress:progress.text})}
+                    component Metric:Field {
+                        property bool time:false
+                        width:137;placeholderText:time?"ЧЧ:ММ":"1–5"
+                        property bool valid:time?/^(([01]\d|2[0-3]):[0-5]\d)?$/.test(text):/^[1-5]?$/.test(text)
+                        maximumLength:time?5:1
+                        color:valid?win.ink:win.gold
+                        onTextEdited:metrics.save()
+                        onAccepted:nextItemInFocusChain().forceActiveFocus()
+                    }
+                    Column {spacing:7;Tag {text:"Отбой"}Metric {id:bed;objectName:"bedtime";time:true;text:metrics.record.bedtime||""}}
+                    Column {spacing:7;Tag {text:"Подъём"}Metric {id:wake;objectName:"wake";time:true;text:metrics.record.wake||""}}
+                    Column {spacing:7;Tag {text:"Сон"}Metric {id:sleep;objectName:"sleep";text:metrics.record.sleep||""}}
+                    Column {spacing:7;Tag {text:"Продуктивность"}Metric {id:progress;objectName:"progress";width:184;text:metrics.record.progress||""}}
                 }
-                Btn {x:25;y:603;label:"Сохранить показатели";onClicked:if(cx.act("rating",{bedtime:bed.text,wake:wake.text,sleep:sleep.text,progress:progress.text}))win.toast("Показатели сохранены")}
+                T {x:25;y:604;width:635;height:48;font.pixelSize:16;wrapMode:Text.Wrap
+                    color:metrics.invalid?win.gold:win.dim
+                    text:metrics.invalid?"Неполное значение останется в черновике. Время укажи в формате ЧЧ:ММ, оценки — от 1 до 5.":"Время — ЧЧ:ММ    ·    Сон и продуктивность — от 1 до 5"}
             }
         }
     }

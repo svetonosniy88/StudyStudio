@@ -67,7 +67,8 @@ def main():
         bridge = Bridge(store)
         engine = window(bridge,args.windowed)
         result = app.exec()
-        bridge.close()
+        if not bridge.close():
+            raise RuntimeError('Не удалось сохранить профиль при выходе.')
         shiboken6.delete(engine)
         store.close()
         lock.unlock()
