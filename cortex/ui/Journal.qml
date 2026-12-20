@@ -151,8 +151,6 @@ Item {
                 Rectangle {x:28;y:553;width:637;height:1;color:win.line}
                 Tag {x:28;y:581;color:win.dim;text:"ОТРАБОТАНО"}
                 T {x:28;y:603;width:260;text:win.elapsed(journal.record.seconds);font.pixelSize:31;font.bold:true}
-                Tag {x:296;y:581;color:win.dim;text:"ЦЕЛЬ   "+win.db.settings.goal+" WS"}
-                Heading {x:296;y:603;width:245;text:Math.floor(100*journal.record.ws/win.db.settings.goal)+" %";color:win.cool;font.pixelSize:31}
                 Gauge {x:552;y:568;width:94;height:94;base:journal.record.ws;score:journal.record.ws}
             }
             Plate {
@@ -170,8 +168,8 @@ Item {
                     component Metric:Field {
                         property bool time:false
                         width:137;placeholderText:time?"ЧЧ:ММ":"1–5"
-                        property bool valid:time?/^(([01]\d|2[0-3]):[0-5]\d)?$/.test(text):/^[1-5]?$/.test(text)
-                        maximumLength:time?5:1
+                        property bool valid:time?/^(([01]\d|2[0-3]):[0-5]\d)?$/.test(text):/^(?:[1-4](?:[.,][0-9]+)?|5(?:[.,]0+)?)?$/.test(text)
+                        maximumLength:time?5:12
                         color:valid?win.ink:win.gold
                         onTextEdited:metrics.save()
                         onAccepted:nextItemInFocusChain().forceActiveFocus()
@@ -181,9 +179,8 @@ Item {
                     Column {spacing:7;Tag {text:"Сон"}Metric {id:sleep;objectName:"sleep";text:metrics.record.sleep||""}}
                     Column {spacing:7;Tag {text:"Продуктивность"}Metric {id:progress;objectName:"progress";width:184;text:metrics.record.progress||""}}
                 }
-                T {x:25;y:604;width:635;height:48;font.pixelSize:16;wrapMode:Text.Wrap
-                    color:metrics.invalid?win.gold:win.dim
-                    text:metrics.invalid?"Неполное значение останется в черновике. Время укажи в формате ЧЧ:ММ, оценки — от 1 до 5.":"Время — ЧЧ:ММ    ·    Сон и продуктивность — от 1 до 5"}
+                T {visible:metrics.invalid;x:25;y:607;width:630;font.pixelSize:16;color:win.gold
+                    text:!bed.valid||!wake.valid?"Проверь время · ЧЧ:ММ":"Оценка вне шкалы 1–5"}
             }
         }
     }

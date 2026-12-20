@@ -51,7 +51,7 @@ class Reader:
     def __init__(self):
         self.js = QJSEngine()
         for asset in ('katex/katex.min.js','markdown-it.min.js'):
-            path = ROOT/'studyqueues/studio_web/assets/vendor'/asset
+            path = ROOT/'cortex/assets/vendor'/asset
             result = self.js.evaluate(path.read_text('utf8'),asset)
             if result.isError():
                 raise RuntimeError(result.toString())

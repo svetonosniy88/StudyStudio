@@ -13,6 +13,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication, QMessageBox, QFileDialog
 
 from .bridge import Bridge
+from .wheel import WheelKeys
 from .clock import workday
 from .storage import open_profile
 
@@ -25,9 +26,12 @@ def window(bridge, windowed=False, splash=True):
     ctx.setContextProperty('cx',bridge)
     ctx.setContextProperty('windowed',windowed)
     ctx.setContextProperty('showBoot',splash and bridge.store.settings['splash'])
+    engine.wheel_keys = WheelKeys(engine)
+    ctx.setContextProperty('wheelKeys', engine.wheel_keys)
     engine.load(QUrl.fromLocalFile(str(UI / 'Main.qml')))
     if not engine.rootObjects():
         raise RuntimeError('Не удалось загрузить интерфейс.')
+    engine.rootObjects()[0].installEventFilter(engine.wheel_keys)
     return engine
 
 

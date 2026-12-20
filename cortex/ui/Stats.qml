@@ -5,39 +5,15 @@ Item {
     id:stats
     property var report:win.db.stats
     property var titles:({study:"Строгий",work:"Свободный",manual:"Ручная запись",walk:"Прогулка",exercise:"Разминка",meditation:"Медитация",music:"Музыка"})
-    property real maximum:Math.max(win.db.settings.goal,...Object.values(report.days).map(day=>day.ws))
     function elapsed(seconds){return win.elapsed(seconds)}
     Row {spacing:10
-        Repeater {model:[1,7,30,90];Btn {required property int modelData;label:modelData===1?"Сегодня":modelData+" дней";selected:win.db.period===modelData;onClicked:cx.act("period",{days:modelData})}}
+        Repeater {model:[1,7,30,90];Btn {required property int modelData;width:97;size:16;label:modelData===1?"Сегодня":modelData+" дней";selected:win.db.period===modelData;onClicked:cx.act("period",{days:modelData})}}
     }
     Row {anchors.right:parent.right;spacing:10
         Btn {label:"Отменить правку";enabled:win.db.undo;onClicked:cx.act("undo",{})}
         Btn {filled:true;label:"Добавить работу";onClicked:win.form("Работа",{day:win.db.today})}
     }
-    Plate {
-        y:67;width:804;height:370;frame:true
-        Heading {x:25;y:21;text:"WorkScore"}
-        Heading {x:234;y:19;text:Math.round(stats.report.ws);color:win.cool;font.pixelSize:33}
-        Tag {x:502;y:29;width:270;horizontalAlignment:Text.AlignRight;text:stats.elapsed(stats.report.seconds);font.pixelSize:18}
-        Rectangle {x:33;y:303-199*win.db.settings.goal/stats.maximum;width:731;height:1;color:"#80593a"}
-        Tag {x:335;y:31;text:"Цель в день   "+win.db.settings.goal;color:win.gold}
-        Row {
-            x:30;y:102
-            Repeater {model:win.db.period
-                Item {
-                    required property int index
-                    property string day:win.shift(win.db.today,index-win.db.period+1)
-                    property real ws:stats.report.days[day]?.ws||0
-                    width:740/win.db.period;height:250
-                    Rectangle {width:Math.min(58,parent.width*.67);height:Math.max(2,199*parent.ws/stats.maximum)
-                        anchors.horizontalCenter:parent.horizontalCenter;y:201-height;color:parent.ws>=win.db.settings.goal?win.cool:win.hot;opacity:h.containsMouse?1:.82}
-                    Tag {visible:win.db.period<=7;anchors.horizontalCenter:parent.horizontalCenter;y:171-199*parent.ws/stats.maximum;text:Math.floor(parent.ws)}
-                    Tag {visible:win.db.period<=7||parent.index%Math.ceil(win.db.period/8)===0;anchors.horizontalCenter:parent.horizontalCenter;y:213;text:win.date(parent.day);font.letterSpacing:0}
-                    Click {id:h;onClicked:win.day(parent.day)}
-                    ToolTip.visible:h.containsMouse;ToolTip.text:day+"    "+Math.floor(ws)+" WS"
-                }}
-        }
-    }
+    ActivityChart {y:67;report:stats.report}
     Plate {
         y:456;width:804;height:288;frame:true;mark:win.cool
         Heading {x:26;y:22;text:"По предметам";font.pixelSize:23}

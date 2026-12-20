@@ -147,46 +147,35 @@ Item {
                 id:subjectCard
                 property var materials:win.lib.items.filter(t=>t.sub===modelData.id && t.topic_id!=="cx-review")
                 property string recent:win.lastRead[modelData.id]||cx.query("read",{id:"last:"+modelData.id})||""
-                property var last:materials.find(t=>t.id===recent)
-                property var nextItem:materials.find(t=>t.kind===(modelData.id==="sdia"?"practice":"theory") && t.status<2)
+                readonly property var resumeItem:materials.find(t=>t.id===recent)
+                    || materials.find(t=>t.kind===(modelData.id==="sdia"?"practice":"theory") && t.status<2)
+                    || materials.find(t=>t.status<2) || materials[0]
                 width:disciplines.cellWidth-12;height:disciplines.cellHeight-12;frame:true;mark:index%2?win.cool:win.hot
                 borderColor:hover.containsMouse?mark:win.line
-                Tag {x:32;y:28;text:"0"+(parent.index+1)+"    "+parent.modelData.short.toUpperCase();color:parent.mark;font.pixelSize:17}
-                Stripes {visible:!parent.modelData.exam_date;x:parent.width-108;y:30;height:12;tint:parent.mark}
-                T {x:30;y:52;width:parent.width-62;height:76;wrapMode:Text.WordWrap;maximumLineCount:2;font.family:win.display;font.bold:true;font.pixelSize:parent.height>=360?33:29;text:parent.modelData.name}
-                T {
-                    x:32;y:114;width:parent.width-64;height:Math.max(46,parent.height-277)
-                    color:win.dim;wrapMode:Text.WordWrap;maximumLineCount:2;font.pixelSize:18
-                    property var target:subjectCard.last||subjectCard.nextItem
-                    text:target?(subjectCard.last?"Продолжить":"К изучению")+"  ·  "+(target.kind==="practice"?"Практика":"Теория")+" № "+target.number+"   "+target.title:""
-                }
-                Tag {x:32;y:parent.height-159;text:"Освоено  "+parent.modelData.learned+" из "+parent.modelData.total+"     Ошибки  "+parent.modelData.errors;color:win.ink}
-                Tag {anchors.right:parent.right;anchors.rightMargin:32;y:parent.height-159;visible:!!parent.modelData.unfinished
-                    text:"В серии осталось  "+parent.modelData.unfinished;color:win.gold}
-                Row {x:32;y:parent.height-125;spacing:3
-                    Repeater {model:63;Rectangle {
-                        required property int index
-                        width:(subjectCard.width-64-62*3)/63;height:7
-                        color:index<63*subjectCard.modelData.learned/Math.max(1,subjectCard.modelData.total)?subjectCard.mark:win.line
-                    }}
-                }
-                Tag {anchors.right:parent.right;anchors.rightMargin:30;y:28;text:parent.modelData.exam_date?"Экзамен   "+win.date(parent.modelData.exam_date):""}
+                readonly property int daysLeft:modelData.exam_date?
+                    Math.round((Date.parse(modelData.exam_date)-Date.parse(win.db.today))/86400000):-1
+                Tag {x:32;y:28;text:String(parent.index+1).padStart(2,"0");color:parent.mark;font.pixelSize:18}
+                Stripes {x:72;y:33;height:11;tint:parent.mark}
+                Tag {anchors.right:parent.right;anchors.rightMargin:30;y:28;visible:parent.daysLeft>=0
+                    color:parent.daysLeft<7?win.gold:win.dim
+                    text:"Экзамен  "+win.date(parent.modelData.exam_date)+"    "+(parent.daysLeft?"−"+parent.daysLeft+" дн.":"Сегодня")}
+                T {x:30;y:63;width:parent.width-62;height:Math.min(100,parent.height-209)
+                    wrapMode:Text.WordWrap;maximumLineCount:2;font.family:win.display;font.bold:true
+                    font.pixelSize:parent.height>=360?36:32;text:parent.modelData.name}
+                SubjectScale {x:32;y:parent.height-153;width:parent.width-64;subject:parent.modelData;tone:parent.mark}
                 Click {id:hover;onClicked:{win.subject=parent.modelData.id;win.choose(win.subject)}}
                 Row {
-                    x:32;y:parent.height-88;spacing:12
-                    Btn {label:"Каталог";icon:"\ue8fd";onClicked:{win.subject=subjectCard.modelData.id;win.choose(win.subject)}}
+                    x:32;y:parent.height-79;spacing:12
                     Btn {
-                        visible:!!subjectCard.last
-                        label:"Продолжить № "+(subjectCard.last?.number||"")
-                        selected:true;tint:subjectCard.mark
-                        onClicked:win.openTicket(subjectCard.last.id)
+                        objectName:"resume-"+subjectCard.modelData.id
+                        label:"Продолжить";filled:true;tint:subjectCard.mark
+                        enabled:!!subjectCard.resumeItem
+                        onClicked:win.openTicket(subjectCard.resumeItem.id)
                     }
-                    Btn {
-                        visible:!!subjectCard.nextItem && subjectCard.nextItem!==subjectCard.last
-                        label:"К изучению № "+(subjectCard.nextItem?.number||"")
-                        onClicked:win.openTicket(subjectCard.nextItem.id)
-                    }
+                    Btn {label:"Каталог";onClicked:{win.subject=subjectCard.modelData.id;win.choose(win.subject)}}
                 }
+                Tag {anchors.right:parent.right;anchors.rightMargin:32;y:parent.height-65
+                    visible:!!parent.modelData.unfinished;text:"В серии  "+parent.modelData.unfinished;color:win.gold;font.letterSpacing:0}
             }
         }
     }

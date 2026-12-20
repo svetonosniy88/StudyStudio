@@ -4,7 +4,7 @@ import math
 import time
 from uuid import uuid4
 
-from studyqueues.studio_store import work_coefficient
+from cortex.data.studio_store import work_coefficient
 
 
 def workday(now):

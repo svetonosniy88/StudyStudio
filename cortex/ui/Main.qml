@@ -29,6 +29,13 @@ Window {
     property string kanji:c.rest?"休憩":c.running?"集中":c.active?"停止":"待機"
     property var pages:["Сегодня","Работа","Журнал","Перерыв","Аналитика","Настройки"]
     property var icons:["\ue80f","\ue821","\ue8f1","\ue708","\ue9d2","\ue713"]
+    // MDL2 is provided by Windows. Use standard glyphs on other desktops.
+    function glyph(code){
+        if(Qt.platform.os==="windows")return code
+        return ({"\ue80f":"⌂","\ue821":"▤","\ue8f1":"▦","\ue708":"◷","\ue9d2":"∿","\ue713":"⚙︎",
+                 "\ue769":"Ⅱ","\ue768":"▷","\ue70f":"✎","\ue756":"◎","\ue921":"−","\ue922":"□",
+                 "\ue923":"❐","\ue8bb":"×","\ue787":"▦","\ue72b":"←","\ue74d":"×","\ue710":"+"})[code]||code
+    }
     property int page:0
     property var params:({})
     property string dialog:""
@@ -37,7 +44,16 @@ Window {
     property bool quickBreak:false
     property bool quickRunning:!!c.warmup.steps
     property var previousFocus:null
-    property bool modal:dialog.length>0 || quickBreak
+    property bool wheelOpen:false
+    property bool modal:dialog.length>0 || quickBreak || wheelOpen
+    Connections {
+        target:wheelKeys
+        function onPressed(){wheel.open(true)}
+        function onMoved(x,y){wheel.point(x,y)}
+        function onReleased(){if(wheel.held)wheel.finish()}
+        function onCancelled(){win.wheelOpen=false}
+    }
+    RadialMenu {id:wheel;anchors.fill:parent;z:100;visible:win.wheelOpen}
     property bool suggest:!!c.suggest && !modal && !boot
     onSuggestChanged:{
         if(suggest && !active)showAlert("Пора размяться. Нажми, чтобы поставить работу на паузу.",false,true)
@@ -86,14 +102,10 @@ Window {
     property string subName:sub(c.subject)
     function sub(id){return lib.subjects.find(s=>s.id===id)?.short||""}
     function mm(s){return String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0")}
-    function elapsed(s){
-        const h=Math.floor(s/3600),m=Math.floor(s/60)%60,r=s%60
-        if(h)return h+" ч "+String(m).padStart(2,"0")+" мин"
-        return m+" мин"+(r?" "+r+" с":"")
-    }
+    function elapsed(s){return s>0 && s<60?"< 1 мин":span(Math.floor(s/60))}
     function date(d){return d?d.slice(8,10)+"."+d.slice(5,7):""}
     function span(minutes){
-        return Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0")
+        return minutes+" мин"
     }
     function shift(d,n){return cx.query("shift",{day:d,n:n})}
     function choose(id){cx.act("choose",{id:id})}
@@ -122,7 +134,17 @@ Window {
         dialog=""; params=options||{}; dialog=type
     }
     function closeForm(){dialog="";scene.forceActiveFocus()}
-    function edit(t){if(t?.status==="moved"){day(t.movedTo);return}form("Задача",t||Object.assign(cx.query("blank",{}),{day:page===2?db.selected:db.today}))}
+    function edit(t,kind="task"){
+        if(t?.status==="moved"){day(t.movedTo);return}
+        if(!t){
+            t=cx.query("blank",{})
+            t.day=page===2?db.selected:db.today
+            t.subject=page===1?subject:""
+            if(kind==="due")t.due=t.day
+            else t.kind=kind
+        }
+        form("Задача",t)
+    }
     function toggle(){if(c.rest)go(3);else cx.act("toggle",{})}
     function mode(strict){
         if(c.strict===strict)return
@@ -130,6 +152,7 @@ Window {
         else cx.act("mode",{strict:strict})
     }
     function back(){
+        if(wheelOpen){wheelOpen=false;return}
         if(boot){boot=false;return}
         if(quickBreak){if(!quickRunning)leaveBreak();return}
         if(modal){closeForm();return}
@@ -147,6 +170,7 @@ Window {
         function onAlert(t,home){win.showAlert(t,home)}
     }
     function showAlert(t,home,reminder=false){
+        if(home)wheelOpen=false
         if(home && !quickBreak){
             if(win.modal){win.page=0;win.choose("")}
             else win.go(0)
@@ -178,7 +202,7 @@ Window {
     Timer {id:hideNotice;interval:5200;onTriggered:win.notice=""}
     Shortcut {sequence:"F11";onActivated:win.visibility=win.visibility===Window.FullScreen?Window.Windowed:Window.FullScreen}
     Shortcut {sequence:"Escape";onActivated:win.back()}
-    Shortcut {sequence:"Ctrl+K";enabled:!win.modal;onActivated:win.form("Команды")}
+    Shortcut {sequence:"Ctrl+Down";enabled:!win.modal && !win.boot;autoRepeat:false;onActivated:win.day(win.db.today)}
     Shortcut {sequence:"Ctrl+N";enabled:!win.modal;onActivated:win.edit()}
     Shortcut {sequence:"Ctrl+Space";enabled:!win.modal;onActivated:win.toggle()}
     Shortcut {sequence:"Ctrl+Return";enabled:win.c.active&&!win.modal;onActivated:win.form("Завершить занятие")}
@@ -234,14 +258,14 @@ Window {
                 Btn {width:51;icon:"\ue769";onClicked:win.toggle()}
             }
         }
-        Btn {x:scene.width-386;y:16;width:181;height:41;label:"Команды    Ctrl K";size:15;icon:"\ue756";onClicked:win.form("Команды")}
+        Btn {x:scene.width-386;y:16;width:181;height:41;label:"Команды    Ctrl K";size:15;icon:"\ue756";onClicked:wheel.open(false)}
         Repeater {
             model:["\ue921",win.visibility===Window.FullScreen?"\ue923":"\ue922","\ue8bb"]
             Item {
                 required property string modelData;required property int index
                 x:scene.width-188+index*60;width:59;height:72
                 Rectangle {anchors.fill:parent;color:h.containsMouse?(parent.index===2?"#892d22":win.line):"transparent"}
-                T {anchors.centerIn:parent;text:parent.modelData;font.family:"Segoe MDL2 Assets";font.pixelSize:16}
+                T {anchors.centerIn:parent;text:win.glyph(parent.modelData);font.family:"Segoe MDL2 Assets";font.pixelSize:16}
                 Click {id:h;onClicked:{if(parent.index===0)win.showMinimized();else if(parent.index===2)win.close();else win.visibility=win.visibility===Window.FullScreen?Window.Windowed:Window.FullScreen}}
             }
         }
@@ -271,7 +295,7 @@ Window {
                     }
                 }
                 Rectangle {width:4;height:parent.height;color:win.hot;visible:parent.active}
-                T {anchors.centerIn:parent;text:win.icons[parent.index];color:parent.active?win.hot:win.dim;font.family:"Segoe MDL2 Assets";font.pixelSize:25}
+                T {anchors.centerIn:parent;text:win.glyph(win.icons[parent.index]);color:parent.active?win.hot:win.dim;font.family:"Segoe MDL2 Assets";font.pixelSize:25}
                 Click {id:nav;onClicked:win.go(parent.index)}
                 Timer {id:hoverDelay;running:nav.containsMouse;interval:580;onTriggered:hint.visible=true}
                 onVisibleChanged:hint.visible=false
@@ -286,6 +310,7 @@ Window {
         Stripes {x:18;y:scene.height-144;height:10;n:5;tint:win.line}
         Loader {
             id:content
+            property bool navigationScope:true
             enabled:!win.quickBreak
             x:106;y:96;width:scene.width-130;height:scene.height-120
             source:["Home.qml","Work.qml","Journal.qml","Break.qml","Stats.qml","Settings.qml"][win.page]
@@ -298,7 +323,7 @@ Window {
             }
         }
         Rectangle {id:sweep;x:106;y:93;height:2;color:win.hot;visible:enter.running}
-        Rectangle {anchors.fill:parent;visible:win.modal;color:"#bb050609";MouseArea {anchors.fill:parent;onClicked:if(!win.quickBreak)win.closeForm();onWheel:wheel=>wheel.accepted=true}}
+        Rectangle {anchors.fill:parent;visible:win.modal&&!win.wheelOpen;color:"#bb050609";MouseArea {anchors.fill:parent;onClicked:if(!win.quickBreak)win.closeForm();onWheel:wheel=>wheel.accepted=true}}
         Loader {id:modalView;anchors.centerIn:parent;active:!!win.dialog;source:"Dialog.qml"}
         Loader {
             anchors.centerIn:parent;width:1011;height:744;active:win.quickBreak

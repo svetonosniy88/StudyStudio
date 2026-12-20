@@ -9,8 +9,8 @@ import sqlite3
 import tempfile
 from uuid import uuid4
 
-from studyqueues.learning_store import encoded
-from studyqueues.studio_store import StudioStore, work_coefficient
+from cortex.data.learning_store import encoded
+from cortex.data.studio_store import StudioStore, work_coefficient
 from .clock import decimal, duration, redistribute, workday
 from .study import PARENTS, REFRESHERS
 from .series import practice_changed
@@ -284,7 +284,7 @@ class Store(StudioStore):
 
     def migrate(self, today, demo):
         if demo:
-            self.import_package(json.loads((ROOT/'studyqueues/learning_web/demo.json').read_text('utf8')))
+            self.import_package(json.loads((ROOT/'cortex/assets/demo.json').read_text('utf8')))
         with self.db:
             for kind in ('days','weeks'):
                 for day, raw in self.db.execute('SELECT day,payload FROM studio_diary_'+kind):

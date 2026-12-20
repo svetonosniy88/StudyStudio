@@ -7,7 +7,7 @@ import pytest
 from cortex.clock import Focus, duration, redistribute, workday
 from cortex.storage import Store, open_profile, shift, snapshot
 from cortex.study import PILOT, PARENTS, exercises, export_text
-from studyqueues.studio_store import StudioStore, work_coefficient
+from cortex.data.studio_store import StudioStore, work_coefficient
 
 
 DAY = '2026-12-16'

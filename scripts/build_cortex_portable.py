@@ -56,8 +56,8 @@ def assemble():
 
 def refresh_code():
     collect(ROOT,OUT,'LICENSE THIRD_PARTY_NOTICES.md cortex/*.py cortex/ui/*.qml cortex/ui/*.js cortex/ui/*.svg '
-            'studyqueues/__init__.py studyqueues/accounting.py studyqueues/learning_store.py '
-            'studyqueues/studio_store.py studyqueues/learning_web/demo.json studyqueues/studio_web/assets/vendor/**/*')
+            'cortex/data/*.py cortex/assets/demo.json cortex/assets/vendor/*.txt '
+            'cortex/assets/vendor/*.js cortex/assets/vendor/katex/*.js cortex/assets/vendor/manifest.json')
     for name in ('StartCortex.cmd','StartCortexDemo.cmd','ImportCortex.cmd'):
         script=(ROOT/name).read_text('utf8').replace('.venv\\Scripts','runtime')
         (OUT/name).write_text(script,encoding='ascii')
@@ -66,6 +66,8 @@ def refresh_code():
 def pack():
     if not (OUT/'StartCortex.cmd').is_file():
         raise FileNotFoundError('Сначала выполните сборку.')
+    if (OUT/'studyqueues').exists():
+        raise RuntimeError('Соберите CORTEX в новой папке без файлов прежней версии.')
     refresh_code()
     copy(ROOT/'docs/CORTEX_GUIDE.md',OUT/'CORTEX_GUIDE.md')
     archive = OUT.with_suffix('.zip')

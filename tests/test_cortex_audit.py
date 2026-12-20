@@ -172,3 +172,26 @@ def test_invalid_snapshot_not_published(store,monkeypatch,tmp_path):
     with pytest.raises(sqlite3.DatabaseError):
         backup_profile(store,target)
     assert not target.exists()
+
+
+def test_fractional_diary_grades_and_incomplete_draft(bridge, store):
+    bridge.metrics(DAY, dict(sleep='4,5', progress='3.25'))
+    bridge.flush()
+    record = store.get('days'+DAY)
+    assert (record['sleep'], record['progress']) == ('4,5', '3.25')
+    bridge.metrics(DAY, dict(sleep='5.1', progress='4,'))
+    bridge.flush()
+    assert store.get('days'+DAY) == record
+    assert store.get('draft:metrics:'+DAY)['progress'] == '4,'
+
+
+def test_editor_estimate_uses_current_settings(bridge, store):
+    store.settings.update(minutes=33, places={'Вуз': 47})
+    def estimate(**fields):
+        return bridge.query('estimate', fields)
+
+    assert estimate(main=True)['length'] == 33
+    assert estimate(main=False)['length'] == 15
+    assert estimate(at='12:15')['length'] == 45
+    assert estimate(kind='event', place='Вуз') == dict(length=45, travel=47)
+    assert estimate(kind='online', place='Вуз')['travel'] == 0

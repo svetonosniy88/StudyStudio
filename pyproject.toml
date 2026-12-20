@@ -3,13 +3,13 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "studyqueues"
-version = "2.0.0.dev2"
-description = "Study Studio: local learning, productive sessions and activity history"
+name = "cortex-desktop"
+version = "1.0.0"
+description = "CORTEX: local learning, planning and activity history"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 license = "MIT"
-dependencies = ["PySide6==6.11.2"]
+dependencies = ["PySide6-Essentials==6.11.2"]
 
 [project.urls]
 Homepage = "https://github.com/svetonosniy88/StudyStudio"
@@ -20,12 +20,15 @@ Issues = "https://github.com/svetonosniy88/StudyStudio/issues"
 test = ["pytest==9.1.1"]
 
 [tool.setuptools]
-packages = ["studyqueues", "cortex"]
+packages = ["cortex", "cortex.data"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-cortex = ["ui/*.qml", "ui/*.js", "ui/*.svg"]
-studyqueues = ["theme.qss", "workspace_dark.qss", "check.svg", "chevron-down.svg", "app.png", "app.ico", "learning_web/*", "learning_web/vendor/*", "learning_web/vendor/katex/*", "learning_web/vendor/katex/fonts/*", "studio_web/*.html", "studio_web/scripts/*.js", "studio_web/styles/*.css", "studio_web/assets/backgrounds/*.png", "studio_web/assets/vendor/*", "studio_web/assets/vendor/katex/*", "studio_web/assets/vendor/katex/fonts/*"]
+cortex = [
+    "ui/*.qml", "ui/*.js", "ui/*.svg", "assets/demo.json",
+    "assets/vendor/*.txt", "assets/vendor/manifest.json",
+    "assets/vendor/*.js", "assets/vendor/katex/*.js",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

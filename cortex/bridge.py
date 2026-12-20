@@ -9,14 +9,19 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, Property, QTimer, Signal, Slot, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from studyqueues.learning_store import GRADES
+from cortex.data.learning_store import GRADES
 from .clock import Focus, duration, decimal, workday
 from .storage import backup_profile, check_day, check_time, shift, TASK, ROOT
 from .study import PILOT, exercises, export_text
-from .planning import LIMITS, template_row
+from .planning import LIMITS, template_row, minutes_for, travel_for
 from . import series, warmup
 
 CATALOGUE = ROOT.parent/'study-studio-data'/'learning.sqlite3'
+
+
+def check_rating(value):
+    if not re.fullmatch(r'(?:[1-4](?:[.,][0-9]+)?|5(?:[.,]0+)?)?', str(value)):
+        raise ValueError('Оценки от 1 до 5.')
 
 
 class Bridge(QObject):
@@ -88,6 +93,7 @@ class Bridge(QObject):
             s['unfinished'] = len(current['cards'])-len(current['answers']) if current else 0
             s['hasReport'] = bool(self.store.get('report:'+s['id']))
             s.update(total=len(rows), learned=sum(r['status']==2 for r in rows),
+                     inProgress=sum(r['status']==1 for r in rows),
                      errors=sum(len(r['retry']) if r['kind']=='practice' else r['last'] in GRADES[1:] for r in rows))
         self._library = dict(subjects=subjects,items=items,topics=topics,
                              canImport=not items and CATALOGUE.is_file())
@@ -323,6 +329,9 @@ class Bridge(QObject):
             return [s.one('task',key) for key in args['ids']]
         if name=='blank':
             return dict(TASK,day=self.selected)
+        if name=='estimate':
+            item = dict(TASK, **args)
+            return dict(length=minutes_for(item, s.settings), travel=travel_for(item, s.settings))
         if name=='forecast':
             try:
                 return s.preview(args)
@@ -352,8 +361,8 @@ class Bridge(QObject):
             try:
                 if key in ('bedtime','wake'):
                     check_time(value)
-                elif value not in ('','1','2','3','4','5'):
-                    raise ValueError
+                else:
+                    check_rating(value)
             except ValueError:
                 invalid = True
             else:
@@ -542,8 +551,7 @@ class Bridge(QObject):
             for k in ('bedtime','wake'):
                 check_time(a[k])
             for k in ('sleep','progress'):
-                if str(a[k]) not in ('','1','2','3','4','5'):
-                    raise ValueError('Оценки от 1 до 5.')
+                check_rating(a[k])
             s.put('days'+self.selected,{**entry,**a})
             s.put('draft:metrics:'+self.selected,None)
             return True

@@ -20,7 +20,7 @@ Plate {
     frame:true
     Heading {x:32;y:28;text:"Тренировка    "+win.date(win.db.selected)}
     Column {x:31;y:102;spacing:16
-        Field {id:training;width:435;text:win.db.sets[win.db.sets.length-1]?.training||"Тренировка";placeholderText:"Название"}
+        Field {id:training;automatic:true;width:435;text:win.db.sets[win.db.sets.length-1]?.training||"Тренировка";placeholderText:"Название"}
         Pick {id:kind;width:435;model:["Силовая","Кардио","Произвольная"]}
         Field {id:exercise;objectName:"exercise";width:435;placeholderText:"Упражнение"}
         Row {spacing:15

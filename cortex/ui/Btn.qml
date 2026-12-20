@@ -1,8 +1,11 @@
 import QtQuick
+import "Navigation.js" as Navigation
 import QtQuick.Controls.Basic
 
 Item {
     id:btn
+    property string formField:""
+    Keys.onPressed:event=>{if(formField)Navigation.move(btn,event)}
     property string label
     property bool filled:false
     property color tint:win.hot
@@ -24,7 +27,7 @@ Item {
         borderColor:btn.activeFocus||btn.selected||click.containsMouse||btn.filled?btn.tint:win.line
     }
     Row { id:content;anchors.centerIn:parent;spacing:10
-        T {text:btn.icon;visible:text!=="";font.family:"Segoe MDL2 Assets";font.pixelSize:btn.size;color:caption.color;anchors.verticalCenter:parent.verticalCenter}
+        T {text:win.glyph(btn.icon);visible:text!=="";font.family:"Segoe MDL2 Assets";font.pixelSize:btn.size;color:caption.color;anchors.verticalCenter:parent.verticalCenter}
         T {id:caption;text:btn.label;font.bold:true;font.pixelSize:btn.size;color:btn.filled?"#11121a":btn.selected?btn.tint:win.ink}
     }
     Click {id:click;onClicked:btn.clicked()}

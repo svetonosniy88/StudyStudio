@@ -54,6 +54,20 @@ def run(directory):
         QTest.mouseClick(w,Qt.LeftButton,Qt.NoModifier,QPoint(x,y))
         QTest.qWait(85)
 
+    def click_label(label):
+        def find(item):
+            if item.isVisible() and item.isEnabled():
+                if item.property('label') == label:
+                    return item
+                for child in item.childItems():
+                    result = find(child)
+                    if result is not None:
+                        return result
+        item = find(w.contentItem())
+        assert item is not None, label
+        center = item.mapToScene(item.boundingRect().center()).toPoint()
+        click(center.x(),center.y())
+
     def key(k,ctrl=False):
         QTest.keyClick(w,k,Qt.ControlModifier if ctrl else Qt.NoModifier)
         QTest.qWait(85)
@@ -108,9 +122,9 @@ def run(directory):
         click(685,119)
         shot('Lab')
         click(1395,113)
-        click(1257,605)
+        click_label('Сверить ответ')
         shot('Checking')
-        click(1230,635)
+        click_label('Ошибка')
         assert store.db.execute("SELECT COUNT(*) FROM checks WHERE grade='wrong'").fetchone()[0]==1
         key(Qt.Key_Escape)
         click(1188,119)
@@ -119,7 +133,7 @@ def run(directory):
         shot('Journal')
         click(241,117)
         shot('Hours')
-        click(344,119)
+        click_label('День')
         click(1000,345)
         event=QInputMethodEvent()
         event.setCommitString('Закончил доказательство. Завтра повторить без конспекта.')
@@ -148,9 +162,9 @@ def run(directory):
         click(489,207)
         assert not w.findChild(QQuickItem,'applyTemplate').isEnabled()
         key(Qt.Key_Escape)
-        click(436,120)
+        click_label('Неделя')
         shot('Week')
-        click(544,116)
+        click_label('Тренировка')
         for name,value in [('exercise','Жим лёжа'),('weight','60'),('reps','10')]:
             item=w.findChild(QQuickItem,name)
             assert item is not None
@@ -219,9 +233,12 @@ def run(directory):
         go(6)
         shot('Settings')
         go(1)
-        key(Qt.Key_K,True)
-        shot('Palette')
+        QTest.keyPress(w,Qt.Key_K,Qt.ControlModifier)
+        assert w.property('wheelOpen')
+        shot('RadialMenu')
         key(Qt.Key_Escape)
+        QTest.keyRelease(w,Qt.Key_K,Qt.ControlModifier)
+        assert not w.property('wheelOpen') and not w.property('dialog')
         key(Qt.Key_Space,True)
         assert b.clock['running']
         now=now.replace(hour=12,minute=30,second=0)

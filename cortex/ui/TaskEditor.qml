@@ -12,6 +12,7 @@ Column {
     property bool more:!!entry.id
     property string draftKey:"task-title"+entry.day
     property bool failed:entry.status==="failed"
+    property var estimate:cx.query("estimate",{main:main,kind:kinds[kind.currentIndex]||"task",at:at.text,place:place.text})
     property var preview:cx.query("forecast",{day:day.text,id:entry.id,main:main,kind:kinds[kind.currentIndex]||"task",
         at:at.text,travel:travel.text,length:len.text,place:place.text,
         status:day.text!==entry.day?"plan":states[statePick.currentIndex]||"plan"})
@@ -24,22 +25,22 @@ Column {
         if(cx.act("task",obj)){if(!entry.id)cx.write(draftKey,"");win.closeForm()}
     }
     spacing:11
-    Field {id:title;width:754;placeholderText:"Название задачи";text:f.entry.title;Component.onCompleted:{if(!f.entry.id)text=cx.query("read",{id:f.draftKey})||"";forceActiveFocus()}
+    Field {id:title;objectName:"taskTitle";width:754;placeholderText:"Название задачи";text:f.entry.title;Component.onCompleted:{if(!f.entry.id)text=cx.query("read",{id:f.draftKey})||"";forceActiveFocus()}
         onTextEdited:if(!f.entry.id)cx.write(f.draftKey,text);onAccepted:f.save()}
     Row {spacing:12
-        Pick {id:kind;width:225;model:["Задача","Выезд","Онлайн"];currentIndex:f.kinds.indexOf(f.entry.kind)}
-        Pick {id:subject;width:263;model:["Без предмета"].concat(win.lib.subjects.map(s=>s.short));currentIndex:Math.max(0,f.subjects.indexOf(f.entry.subject))}
-        Btn {width:242;selected:f.main;label:f.main?"Основная":"Дополнительная";onClicked:f.main=!f.main}
+        Pick {id:kind;objectName:"taskKind";automatic:!f.entry.id && f.entry.kind!=="task";width:225;model:["Задача","Выезд","Онлайн"];currentIndex:f.kinds.indexOf(f.entry.kind)}
+        Pick {id:subject;objectName:"taskSubject";automatic:!f.entry.id && !!f.entry.subject;width:263;model:["Без предмета"].concat(win.lib.subjects.map(s=>s.short));currentIndex:Math.max(0,f.subjects.indexOf(f.entry.subject))}
+        Btn {formField:"button";width:242;selected:f.main;label:f.main?"Основная":"Дополнительная";onClicked:f.main=!f.main}
     }
     Row {spacing:12
-        Column {spacing:4;Tag {text:"День работы"}Field {id:day;width:202;text:f.entry.day;placeholderText:"ГГГГ-ММ-ДД"}}
-        Column {spacing:4;Tag {text:"Начало"}Field {id:at;width:130;text:f.entry.at;placeholderText:"ЧЧ:ММ"}}
-        Column {spacing:4;Tag {text:"Минуты"}Field {id:len;width:147;text:f.entry.length||"";placeholderText:"Длина"}}
-        Column {spacing:4;Tag {text:"Крайний срок"}Field {id:due;width:239;text:f.entry.due;placeholderText:"ГГГГ-ММ-ДД"}}
+        Column {spacing:4;Tag {text:"День работы"}Field {id:day;objectName:"taskDay";automatic:!f.entry.id;width:202;text:f.entry.day;onTextChanged:if(due && due.automatic && !due.modifiedByUser)due.text=text;placeholderText:"ГГГГ-ММ-ДД"}}
+        Column {spacing:4;Tag {text:"Начало"}Field {id:at;objectName:"taskAt";automatic:!f.entry.id && !!f.entry.at;width:130;text:f.entry.at;placeholderText:"ЧЧ:ММ"}}
+        Column {spacing:4;Tag {text:"Минуты"}Field {id:len;objectName:"taskLen";width:147;text:f.entry.length||"";automatic:!text || (!f.entry.id && !!f.entry.length);placeholderText:"≈ "+f.estimate.length;onTextEdited:modifiedByUser=!!text}}
+        Column {spacing:4;Tag {text:"Крайний срок"}Field {id:due;objectName:"taskDue";automatic:!f.entry.id && !!f.entry.due;width:239;text:f.entry.due;placeholderText:"ГГГГ-ММ-ДД"}}
     }
     Row {visible:f.more||kind.currentIndex!==0;spacing:12
-        Field {id:place;width:475;text:f.entry.place;placeholderText:kind.currentIndex===2?"Ссылка на встречу":"Место"}
-        Field {id:travel;width:267;enabled:kind.currentIndex===1;text:String(f.entry.travel);placeholderText:"Дорога · "+(win.db.settings.places[place.text]??win.db.settings.travel)+" мин"}
+        Field {id:place;objectName:"taskPlace";width:475;text:f.entry.place;placeholderText:kind.currentIndex===2?"Ссылка на встречу":"Место"}
+        Field {id:travel;objectName:"taskTravel";width:267;enabled:kind.currentIndex===1;text:String(f.entry.travel);automatic:!text;placeholderText:enabled?"Дорога · "+f.estimate.travel+" мин":"";onTextEdited:modifiedByUser=!!text}
     }
     Row {visible:f.more;spacing:12
         Pick {id:statePick;width:225;model:["Запланировано","Выполнено","Неактуально","Не выполнено","Перенесено"].slice(0,f.entry.status==="moved"?5:4);currentIndex:f.states.indexOf(f.entry.status)}
@@ -56,13 +57,13 @@ Column {
     T {visible:text!=="";color:win.gold;text:f.warning;width:754}
     Row {
         spacing:12
-        Btn {filled:true;label:day.text!==f.entry.day&&f.entry.id?"Перенести":"Сохранить";onClicked:f.save()}
-        Btn {visible:!f.entry.id;label:f.more?"Свернуть":"Уточнить";onClicked:f.more=!f.more}
-        Btn {label:"На день позже";onClicked:{
+        Btn {formField:"button";filled:true;label:day.text!==f.entry.day&&f.entry.id?"Перенести":"Сохранить";onClicked:f.save()}
+        Btn {formField:"button";visible:!f.entry.id;label:f.more?"Свернуть":"Уточнить";onClicked:f.more=!f.more}
+        Btn {formField:"button";label:"На день позже";onClicked:{
             const next=cx.query("nextDay",{day:day.text})
-            if(next)day.text=next
+            if(next){day.text=next;day.modifiedByUser=true}
             else win.toast("Проверь дату работы")
         }}
-        Btn {label:"Отметить неудачу";visible:!!f.entry.id&&day.text!==f.entry.day;selected:f.failed;onClicked:f.failed=!f.failed}
+        Btn {formField:"button";label:"Отметить неудачу";visible:!!f.entry.id&&day.text!==f.entry.day;selected:f.failed;onClicked:f.failed=!f.failed}
     }
 }

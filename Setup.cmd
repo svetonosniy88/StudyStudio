@@ -21,7 +21,7 @@ if /i "%~1"=="--dev" set "package=.[test]"
 if errorlevel 1 goto failed
 echo.
 echo CORTEX is ready. Run StartCortexDemo.cmd for a temporary profile.
-echo Run StartCortex.cmd for CORTEX or StartStudio.cmd for Study Studio.
+echo Run StartCortex.cmd to open your profile.
 pause
 exit /b 0
 :failed

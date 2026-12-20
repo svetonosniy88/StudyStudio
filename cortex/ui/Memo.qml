@@ -1,4 +1,5 @@
 import QtQuick
+import "Navigation.js" as Navigation
 import QtQuick.Controls.Basic
 
 Rectangle {
@@ -23,6 +24,8 @@ Rectangle {
         contentWidth:availableWidth
         TextArea {
             id:editor
+            property string formField:"memo"
+            Keys.onPressed:event=>{if(formField)Navigation.move(editor,event)}
             color:win.ink;font.family:"Segoe UI";font.pixelSize:18;selectByMouse:true
             placeholderText:box.hint;placeholderTextColor:win.dim
             wrapMode:TextEdit.Wrap;padding:13;background:null

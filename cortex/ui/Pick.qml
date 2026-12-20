@@ -1,12 +1,18 @@
 import QtQuick
+import "Navigation.js" as Navigation
 import QtQuick.Controls.Basic
 
 ComboBox {
     id:p
+    property string formField:"pick"
+    Keys.onPressed:event=>{if(formField)Navigation.move(p,event)}
     height:44;width:200
     property int size:16
     contentItem:T {text:p.displayText;font.pixelSize:p.size;leftPadding:7;color:win.ink}
-    background:Rectangle {color:win.color;border.color:p.activeFocus?win.hot:win.line}
+    property bool automatic:false
+    property bool modifiedByUser:false
+    onActivated:modifiedByUser=true
+    background:InputFrame {}
     indicator:T {x:parent.width-21;y:7;text:"⌄";color:win.hot}
     delegate: ItemDelegate {
         id:row

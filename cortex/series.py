@@ -1,7 +1,7 @@
 """Persistent self-check rounds. The caller owns the SQLite transaction."""
 from uuid import uuid4
 
-from studyqueues.learning_store import GRADES, stamp
+from cortex.data.learning_store import GRADES, stamp
 from .study import exercises
 
 

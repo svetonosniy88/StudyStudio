@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 Plate {
     id:dlg
+    property bool navigationScope:true
     property var args:win.params
     property string name:win.dialog
     width:820;height:body.height+109;frame:true;borderColor:win.hot
@@ -14,7 +15,7 @@ Plate {
     Loader {
         id:body
         x:33;y:78;width:754
-        sourceComponent:({"Задача":task,"Команды":commands,"Коррекция":correct,"Завершить занятие":finish,"Новая серия":replaceRound,
+        sourceComponent:({"Задача":task,"Коррекция":correct,"Завершить занятие":finish,"Новая серия":replaceRound,
             "Со вчера":list,"Сроки":list,"Просроченные сроки":list,"Из журнала":list,"Найти задачу":list,"Шаблоны":template,
             "Нагрузка дня":loadDetails,"Редактирование":editMaterial,"Повторить перед чтением":links,"Работа":log,"Связанные материалы":links})[dlg.name]||null
     }
@@ -59,25 +60,6 @@ Plate {
                 Btn {id:apply;filled:true;label:"Применить";onClicked:dlg.save("correct",{value:elapsed.text})}
             }
             T {text:"Время по дисциплинам изменится пропорционально.";color:win.dim;font.pixelSize:16}
-        }
-    }
-    Component {
-        id:commands
-        Column {
-            spacing:12
-            Field {id:cmd;width:754;placeholderText:"Название раздела или команда";Component.onCompleted:forceActiveFocus()
-                onAccepted:{if(text.startsWith("/"))dlg.save("command",{text:text});else if(results.count)win.go(win.pages.indexOf(results.model[0]))}}
-            Row {spacing:9
-                Repeater {model:["/task","/event","/online","/due"]
-                    Btn {required property string modelData;label:modelData;onClicked:{cmd.text=label+" "+(win.page===2?win.db.selected:win.db.today)+" ";cmd.forceActiveFocus()}}
-                }
-            }
-            Tag {text:"/event 2026-12-29 17:00 Контрольная по терверу";font.letterSpacing:0;color:win.cool}
-            T {text:"Задача, выезд, онлайн-встреча или срок. Для события укажи время.";font.pixelSize:16;color:win.dim}
-            ListView {id:results;width:754;height:Math.max(1,count*45);clip:true;model:win.pages.filter(p=>p.toLowerCase().includes(cmd.text.toLowerCase()))
-                delegate:Btn {required property string modelData;width:754;height:41;label:modelData+"      Ctrl "+(win.pages.indexOf(modelData)+1);onClicked:win.go(win.pages.indexOf(modelData))}
-            }
-            Btn {label:"Найти задачу";onClicked:win.form("Найти задачу")}
         }
     }
     Component {
