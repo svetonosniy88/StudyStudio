@@ -95,6 +95,11 @@ Plate {
                             g.fillStyle=win.gold
                             g.fillRect(left,y,right-left,target-y)
                         }
+                        // Align the horizontal segments across adjacent days.
+                        const step=7
+                        g.fillStyle="#17191c"
+                        for(let sy=baseline-step;sy>y+2;sy-=step)
+                            g.fillRect(left,sy,right-left,1.6)
                         line(left,y,right,y,"#ffdaa2",2)
                     }
                     if(!chart.minutes){
