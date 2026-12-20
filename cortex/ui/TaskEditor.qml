@@ -12,27 +12,14 @@ Column {
     property bool more:!!entry.id
     property string draftKey:"task-title"+entry.day
     property bool failed:entry.status==="failed"
-    property string warning:{
-        let items=win.db.cards.find(c=>c.day===day.text)?.items||[]
-        let open=items.filter(t=>t.id!==entry.id&&t.status==="plan")
-        if(at.text){
-            const time=t=>parseInt(t.slice(0,2))*60+parseInt(t.slice(-2))
-            let x=time(at.text),y=x+Number(len.text||1)
-            let other=open.find(t=>t.at&&time(t.at)<y&&time(t.at)+(t.length||1)>x)
-            if(other)return "Пересечение · "+other.title
-            const transit=(j,p)=>Number(j===""?(win.db.settings.places[p]??win.db.settings.travel):j)
-            const away=kind.currentIndex===1?transit(travel.text,place.text):0
-            let near=open.find(t=>t.at&&t.place!==place.text&&time(t.at)+(t.length||1)>x-away&&
-                time(t.at)-(t.kind==="event"?transit(t.travel,t.place):0)<y)
-            if(near)return "Может не хватить времени на дорогу · "+near.title
-        }
-        let load=open.reduce((total,t)=>total+t.length,0)+Number(len.text)
-        return load>480?"На день запланировано больше восьми часов":""
-    }
+    property var preview:cx.query("forecast",{day:day.text,id:entry.id,main:main,kind:kinds[kind.currentIndex]||"task",
+        at:at.text,travel:travel.text,length:len.text,place:place.text,
+        status:day.text!==entry.day?"plan":states[statePick.currentIndex]||"plan"})
+    property string warning:preview?.conflict||(preview?.level===4?"Превышен лимит дня · "+preview.reason:"")
     function save(){
         const obj=Object.assign({},entry,{title:title.text,kind:kinds[kind.currentIndex],subject:subjects[subject.currentIndex],
             main:main,day:day.text,at:at.text,length:len.text,due:due.text,place:place.text,travel:travel.text,
-            status:states[statePick.currentIndex],repeat:cycle.text,group:group.text,note:note.text,
+            status:states[statePick.currentIndex],repeat:cycle.text,group:group.text,note:note.text,block:["","am","pm"][part.currentIndex],
             parent:project.currentIndex===0 && !roots.some(t=>t.id===entry.parent)?entry.parent:roots[project.currentIndex]?.id||"",failed:failed})
         if(cx.act("task",obj)){if(!entry.id)cx.write(draftKey,"");win.closeForm()}
     }
@@ -61,7 +48,11 @@ Column {
     }
     T {visible:f.more;font.pixelSize:15;color:win.dim;text:"Повтор каждые N дней — число, ежемесячно — month, цикл два через два — c1100."}
     Pick {id:project;visible:f.more;width:754;model:f.roots.map(t=>t.title);currentIndex:Math.max(0,f.roots.findIndex(t=>t.id===f.entry.parent))}
-    Field {id:note;visible:f.more;width:754;placeholderText:"Примечание";text:f.entry.note}
+    Row {visible:f.more;spacing:12
+        Field {id:note;width:531;placeholderText:"Примечание";text:f.entry.note}
+        Pick {id:part;width:211;model:["Без блока","Утро","Вечер"];currentIndex:Math.max(0,["","am","pm"].indexOf(f.entry.block));enabled:!at.text}
+    }
+    Loader {width:754;active:!!f.preview;sourceComponent:Component{LoadMeter {value:f.preview||win.db.current.forecast}}}
     T {visible:text!=="";color:win.gold;text:f.warning;width:754}
     Row {
         spacing:12

@@ -52,24 +52,23 @@ Item {
                         fillColor:today?"#241f1c":past?"#18191a":"#191e1e"
                         Tag {x:18;y:20;text:card.modelData.weekday;color:card.tone;font.pixelSize:18}
                         Tag {x:66;y:23;text:card.today?"СЕГОДНЯ":"";color:win.hot;font.pixelSize:13}
-                        Heading {x:15;y:52;text:card.modelData.title;font.pixelSize:23;width:163}
-                        Rectangle {x:16;y:104;width:159;height:3;color:win.line
-                            Rectangle {width:parent.width*Math.min(1,card.past?card.modelData.ws/win.db.settings.goal:card.modelData.load/480);height:3;color:card.tone}}
+                        Heading {x:15;y:42;text:card.modelData.title;font.pixelSize:23;width:163}
+                        LoadMeter {x:16;y:79;width:159;value:card.modelData.forecast;compact:true}
                         Click {id:h;onClicked:win.day(card.modelData.day)}
                         Column {x:15;y:130;spacing:15
                             Repeater {
-                                model:card.modelData.items.slice(0,5)
+                                model:card.modelData.highlights
                                 Item {
                                     required property var modelData
                                     width:163;height:63
                                     Rectangle {width:3;height:53;color:parent.modelData.status==="failed"?win.red:parent.modelData.main?card.tone:win.line}
                                     T {x:11;y:-4;width:150;font.pixelSize:15;maximumLineCount:2;wrapMode:Text.Wrap;text:parent.modelData.title;opacity:parent.modelData.status==="plan"?1:.57}
-                                    Tag {x:11;y:37;font.pixelSize:13;font.letterSpacing:0;color:card.tone;text:parent.modelData.status==="plan"?parent.modelData.at||win.sub(parent.modelData.subject):({done:"Готово",moved:"Перенесено",skip:"Неактуально",failed:"Не выполнено"})[parent.modelData.status]}
+                                    Tag {x:11;y:37;font.pixelSize:13;font.letterSpacing:0;color:card.tone;text:parent.modelData.status==="plan"?parent.modelData.at||win.sub(parent.modelData.subject)||({am:"Утро",pm:"Вечер"})[parent.modelData.block]||"":({done:"Готово",moved:"Перенесено",skip:"Неактуально",failed:"Не выполнено"})[parent.modelData.status]}
                                 }
                             }
                         }
                         Tag {x:16;y:518;text:card.modelData.items.length>5?"Ещё "+(card.modelData.items.length-5):"";color:card.tone}
-                        Tag {x:16;y:551;font.letterSpacing:0;text:card.past||card.today?Math.floor(card.modelData.ws)+" WS":card.modelData.load?card.modelData.load+" мин":"Задач   "+card.modelData.items.length;color:card.tone}
+                        Tag {x:16;y:551;font.letterSpacing:0;text:card.past||card.today?Math.floor(card.modelData.ws)+" WS":"Основных  "+card.modelData.forecast.main;color:card.tone}
                         Btn {x:131;y:538;width:43;height:37;label:"+";onClicked:win.edit(Object.assign(cx.query("blank",{}),{day:card.modelData.day}))}
                     }
                 }
@@ -80,7 +79,7 @@ Item {
                 Btn {label:"На 7 дней вперёд";onClicked:journal.step(7)}
                 Btn {label:"Найти задачу";onClicked:win.form("Найти задачу")}
             }
-            Tag {anchors.right:parent.right;y:633;text:"Колесо мыши   ·   Сдвиг на день"}
+            Tag {anchors.right:parent.right;y:633;text:"≈  Есть оценка времени     ·     Колесо мыши   Сдвиг на день"}
         }
     }
     Component {
@@ -89,9 +88,12 @@ Item {
             frame:true
             Row {x:77;y:12
                 Repeater {model:win.db.cards
-                    Btn {required property var modelData;width:187;selected:modelData.day===win.db.selected
-                        label:modelData.weekday+"  "+win.date(modelData.day);onClicked:win.day(modelData.day)}}}
-            Flickable {x:12;y:67;width:1380;height:590;contentHeight:24*72;contentY:8*72;clip:true;boundsBehavior:Flickable.StopAtBounds
+                    Item {required property var modelData;width:187;height:86
+                        Btn {width:187;selected:parent.modelData.day===win.db.selected
+                            label:parent.modelData.weekday+"  "+win.date(parent.modelData.day);onClicked:win.day(parent.modelData.day)}
+                        LoadMeter {x:10;y:48;width:167;compact:true;value:parent.modelData.forecast}
+                    }}}
+            Flickable {x:12;y:105;width:1380;height:552;contentHeight:24*72;contentY:8*72;clip:true;boundsBehavior:Flickable.StopAtBounds
                 ScrollBar.vertical:ScrollBar{}
                 Repeater {model:24
                     Item {required property int index;y:index*72;width:1380;height:72
@@ -128,10 +130,23 @@ Item {
             Plate {
                 width:705;height:677;frame:true
                 Heading {x:25;y:25;text:journal.record.title}
-                Btn {x:409;y:21;label:"Шаблоны";onClicked:win.form("Шаблоны")}
+                Btn {objectName:"dayTemplates";x:270;y:21;width:258;size:16;label:win.db.applied?"Шаблоны  ✓":"Шаблон  ·  "+journal.record.forecast.suggested;onClicked:win.form("Шаблоны")}
                 Btn {x:550;y:21;label:"Работа";icon:"\ue710";onClicked:win.form("Работа")}
-                ListView {x:26;y:93;width:650;height:447;clip:true;model:journal.record.items
-                    delegate:TaskRow {required property var modelData;width:650;entry:modelData}
+                LoadMeter {x:27;y:78;width:650;details:true;value:journal.record.forecast
+                    Click {onClicked:win.form("Нагрузка дня")}}
+                ListView {x:26;y:151;width:650;height:389;clip:true;model:journal.record.items
+                    id:dayList
+                    property string lastDay:win.db.selected
+                    property real offset:0
+                    onMovementEnded:offset=contentY
+                    onModelChanged:{
+                        if(lastDay!==win.db.selected){lastDay=win.db.selected;offset=0}
+                        Qt.callLater(function(){
+                            if(dayList)dayList.contentY=Math.min(dayList.offset,Math.max(0,dayList.contentHeight-dayList.height))
+                        })
+                    }
+                    ScrollBar.vertical:ScrollBar{}
+                    delegate:TaskRow {required property var modelData;width:641;height:48;entry:modelData}
                     T {visible:!parent.count;text:"На этот день задач нет";color:win.dim}}
                 Rectangle {x:28;y:553;width:637;height:1;color:win.line}
                 Tag {x:28;y:581;color:win.dim;text:"ОТРАБОТАНО"}

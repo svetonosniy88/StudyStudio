@@ -42,6 +42,8 @@ Item {
         y:385;width:856;height:359;frame:true
         Heading {x:28;y:20;text:"План дня"}
         Tag {x:195;y:27;color:win.cool;text:home.done+" из "+(home.done+home.tasks.length)}
+        LoadMeter {x:285;y:16;width:177;value:win.db.homeForecast;compact:true
+            Click {onClicked:win.day(win.db.today)}}
         Btn {x:489;y:16;height:40;width:162;visible:win.db.carry.length>0;label:"Со вчера  "+win.db.carry.length;onClicked:win.form("Со вчера")}
         Btn {x:664;y:16;height:40;width:164;label:"Добавить";icon:"\ue710";onClicked:win.edit()}
         Rectangle {x:29;y:70;height:1;width:798;color:win.line}
@@ -91,13 +93,19 @@ Item {
             Item {
                 required property int index;required property var modelData
                 x:27;y:513+index*52;width:474;height:44
-                property color tone:modelData.due<win.db.today?win.red:index===0?win.hot:win.dim
+                property color tone:index===0?win.hot:win.dim
                 Rectangle {width:91;height:40;color:Qt.alpha(parent.tone,.085)}
                 Tag {width:91;height:40;text:win.date(parent.modelData.due);horizontalAlignment:Text.AlignHCenter;color:parent.tone;font.pixelSize:17}
                 T {x:110;width:357;height:40;text:parent.modelData.title;font.pixelSize:18}
                 Click {onClicked:win.edit(parent.modelData)}
             }
         }
-        T {visible:win.db.due.length===0;x:28;y:530;text:"Нет назначенных сроков";color:win.dim}
+        T {visible:win.db.due.length===0;x:28;y:530;text:"Нет ближайших сроков";color:win.dim}
+        Btn {
+            x:27;y:711;width:474;height:28;size:14;tint:win.red
+            visible:win.db.overdue.length>0
+            label:"Просрочено · "+win.db.overdue.length
+            onClicked:win.form("Просроченные сроки")
+        }
     }
 }

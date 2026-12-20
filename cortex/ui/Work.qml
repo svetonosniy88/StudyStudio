@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import "models.js" as Library
 
 Item {
     id:work
@@ -9,37 +10,105 @@ Item {
     property var topics:win.lib.topics.filter(t=>t.subject_id===subject)
     property var queue:win.seriesQueue
     property var step:win.seriesStep
-    property var hits:win.seriesHits
     property var drill:win.seriesMode
+    function savePosition(){
+        if(win.ticket && !queue.length && workReader.item)workReader.item.savePosition()
+    }
     function back(){
-        if(win.ticket){win.seriesQueue=[];win.ticket="";return true}
-        if(win.subject){win.subject="";win.choose("");return true}
+        savePosition()
+        if(win.ticket && win.trail.length){
+            const previous=win.trail[win.trail.length-1]
+            win.trail=win.trail.slice(0,-1)
+            const item=win.lib.items.find(t=>t.id===previous)
+            if(item){win.subject=item.sub;win.ticket=item.id;win.choose(item.sub);return true}
+        }
+        if(win.ticket){
+            win.ticket=""
+            win.seriesQueue=[]
+            if(win.resultsSubject){win.subject=win.resultsSubject;win.choose(win.subject)}
+            return true
+        }
+        if(win.resultsSubject){win.resultsSubject="";return true}
+        if(win.subject){win.catalogue={search:"",topic:0,kind:0,y:0};win.subject="";win.choose("");return true}
         if(win.workTab!=="Дисциплины"){win.workTab="Дисциплины";return true}
         return false
     }
-    function start(mode,low,high){
-        let rows=subset.filter(t=>t.kind==="theory" && (t.topic_id!=="ma-archive-supplement"||high>82||mode==="Ошибки") && (!low||t.number>=low)&&(!high||t.number<=high))
-        if(mode==="Ошибки")rows=rows.filter(t=>t.last&&t.last!=="correct")
+    function start(mode,low,high,selection){
+        if(!Number.isInteger(low)||!Number.isInteger(high)||low<0||high<0||(high&&low>high)){
+            win.toast("Проверь границы диапазона билетов")
+            return
+        }
+        const practical=subject==="sdia" && mode==="Экзамен"
+        const source=mode==="Тренажёр"?selection:subset
+        if(mode==="Тренажёр" && !source.some(t=>t.kind==="theory")){
+            win.toast("Для карточек выберите теоретические билеты")
+            return
+        }
+        let rows=source.filter(t=>(mode==="Ошибки" || t.kind===(practical?"practice":"theory")) && t.topic_id!=="cx-review" && (t.topic_id!=="ma-archive-supplement"||high>82||mode==="Ошибки") && (!low||t.number>=low)&&(!high||t.number<=high))
+        if(mode==="Ошибки"){
+            const missed=[]
+            for(const row of rows){
+                if(row.kind==="practice"){
+                    for(const index of row.retry)missed.push({id:row.id,exercise:index})
+                }else if(row.last && row.last!=="correct")missed.push(row)
+            }
+            rows=missed
+        }
         if(!rows.length){win.toast("Нет билетов для этого набора");return}
-        if(mode==="Экзамен"){
+        if(mode!=="Ошибки"){
             for(let i=rows.length-1;i>0;i--){
                 let j=Math.floor(Math.random()*(i+1)),temp=rows[i];rows[i]=rows[j];rows[j]=temp
             }
-            rows=rows.slice(0,3)
+            if(mode==="Экзамен")rows=rows.slice(0,practical?5:3)
         }
-        win.seriesQueue=rows.map(t=>t.id);win.seriesStep=0;win.seriesHits=0;win.seriesMode=mode
-        win.ticket=queue[0]
+        begin(mode,rows.map(row=>practical?
+            {id:row.id,exercise:Math.floor(Math.random()*cx.query("exerciseCount",{id:row.id}))}:
+            row.exercise!==undefined?{id:row.id,exercise:row.exercise}:{id:row.id}))
+    }
+    function begin(mode,cards){
+        const request={subject:subject,mode:mode,cards:cards}
+        const current=cx.query("round",{subject:subject})
+        if(current){
+            request.replace=current.key
+            win.form("Новая серия",{request:request,count:current.cards.length-current.answers.length})
+        }else if(cx.act("startRound",request))resume()
+    }
+    function resume(){
+        const run=cx.query("round",{subject:subject})
+        if(!run)return
+        win.roundKey=run.key
+        win.seriesStep=run.answers.length
+        win.seriesMode=run.mode
+        win.examQuestions=run.cards.map(card=>card.exercise??0)
+        win.seriesQueue=run.cards.map(card=>card.id)
+        win.resultsSubject=""
+        win.ticket=run.cards[win.seriesStep].id
+    }
+    function showReport(){
+        win.resultRow=0
+        win.onlyMisses=false
+        win.resultsSubject=subject
+        win.ticket=""
+        win.seriesQueue=[]
     }
     function advance(grade){
         if(!queue.length)return
-        if(grade==="correct")win.seriesHits++
+        if(step+1>=queue.length){showReport();return}
         ++win.seriesStep
-        if(step>=queue.length){win.toast("Верно  "+hits+" из "+queue.length);back()}
+        if(win.ticket===queue[step])workReader.item.reset()
         else win.ticket=queue[step]
     }
     Loader {
+        id:workReader
         anchors.fill:parent
-        sourceComponent:win.ticket?reader:win.subject?catalogue:overview
+        sourceComponent:win.ticket?reader:win.resultsSubject?report:win.subject?catalogue:overview
+    }
+    Component {
+        id:report
+        SeriesReport {
+            onExitReport:work.back()
+            onRetry:cards=>work.begin("Повтор",cards)
+        }
     }
     Component {
         id:overview
@@ -52,26 +121,73 @@ Item {
                 Btn {label:"Строгий";selected:win.c.strict;onClicked:win.mode(true)}
                 Btn {label:"Свободный";selected:!win.c.strict;onClicked:win.mode(false)}
             }
-            Loader {y:67;width:1406;height:677;sourceComponent:win.workTab==="Дисциплины"?subjects:win.workTab==="Лаборатория"?models:free}
+            Plate {
+                visible:win.workTab==="Дисциплины" && !win.lib.items.length
+                y:67;width:parent.width;height:parent.height-67;frame:true
+                Column {
+                    anchors.centerIn:parent;spacing:22
+                    Heading {text:"Пустая библиотека"}
+                    T {width:690;wrapMode:Text.Wrap;text:win.lib.canImport?
+                        "На компьютере найден каталог Study Studio. Можно загрузить темы, билеты и практику без переноса дневника и истории занятий.":
+                        "Для переноса материалов откройте ImportCortex.cmd с новым профилем или подключите локальную папку study-studio-data рядом со StudyStudio."}
+                    Btn {visible:win.lib.canImport;filled:true;label:"Загрузить материалы";onClicked:cx.act("importCatalogue",{})}
+                }
+            }
+            Loader {y:67;width:parent.width;height:parent.height-67;sourceComponent:win.workTab==="Дисциплины"?subjects:win.workTab==="Лаборатория"?models:free}
         }
     }
     Component {
         id:subjects
         GridView {
-            clip:true;cellWidth:703;cellHeight:338;model:win.lib.subjects
+            id:disciplines
+            visible:win.lib.items.length>0
+            clip:true;cellWidth:width/2;cellHeight:height/2;model:win.lib.items.length?win.lib.subjects:[]
             delegate:Plate {
                 required property var modelData;required property int index
-                width:691;height:326;frame:true;mark:index%2?win.cool:win.hot
+                id:subjectCard
+                property var materials:win.lib.items.filter(t=>t.sub===modelData.id && t.topic_id!=="cx-review")
+                property string recent:win.lastRead[modelData.id]||cx.query("read",{id:"last:"+modelData.id})||""
+                property var last:materials.find(t=>t.id===recent)
+                property var nextItem:materials.find(t=>t.kind===(modelData.id==="sdia"?"practice":"theory") && t.status<2)
+                width:disciplines.cellWidth-12;height:disciplines.cellHeight-12;frame:true;mark:index%2?win.cool:win.hot
                 borderColor:hover.containsMouse?mark:win.line
                 Tag {x:32;y:28;text:"0"+(parent.index+1)+"    "+parent.modelData.short.toUpperCase();color:parent.mark;font.pixelSize:17}
-                Stripes {x:583;y:30;height:12;tint:parent.mark}
-                T {x:30;y:72;width:583;height:96;wrapMode:Text.WordWrap;maximumLineCount:2;font.family:win.display;font.bold:true;font.pixelSize:33;text:parent.modelData.name}
-                Tag {x:32;y:198;text:"Освоено  "+parent.modelData.learned+" из "+parent.modelData.total+"     Ошибки  "+parent.modelData.errors;color:win.ink}
-                Row {x:32;y:239;spacing:3
-                    Repeater {model:63;Rectangle {required property int index;width:7;height:8;color:index<63*parent.parent.modelData.learned/Math.max(1,parent.parent.modelData.total)?parent.parent.mark:win.line}}}
-                T {x:32;y:267;text:parent.modelData.exam_date?"Экзамен   "+win.date(parent.modelData.exam_date):"Открыть материалы";font.pixelSize:16;color:win.dim}
-                T {x:620;y:253;text:"→";color:parent.mark;font.pixelSize:30}
+                Stripes {visible:!parent.modelData.exam_date;x:parent.width-108;y:30;height:12;tint:parent.mark}
+                T {x:30;y:59;width:parent.width-83;height:86;wrapMode:Text.WordWrap;maximumLineCount:2;font.family:win.display;font.bold:true;font.pixelSize:33;text:parent.modelData.name}
+                T {
+                    visible:parent.height>=360
+                    x:32;y:147;width:parent.width-64;height:Math.max(0,parent.height-320)
+                    color:win.dim;wrapMode:Text.WordWrap;maximumLineCount:2;font.pixelSize:18
+                    property var target:subjectCard.last||subjectCard.nextItem
+                    text:target?(subjectCard.last?"Продолжить":"К изучению")+"  ·  "+(target.kind==="practice"?"Практика":"Теория")+" № "+target.number+"   "+target.title:""
+                }
+                Tag {x:32;y:parent.height-159;text:"Освоено  "+parent.modelData.learned+" из "+parent.modelData.total+"     Ошибки  "+parent.modelData.errors;color:win.ink}
+                Tag {anchors.right:parent.right;anchors.rightMargin:32;y:parent.height-159;visible:!!parent.modelData.unfinished
+                    text:"В серии осталось  "+parent.modelData.unfinished;color:win.gold}
+                Row {x:32;y:parent.height-125;spacing:3
+                    Repeater {model:63;Rectangle {
+                        required property int index
+                        width:(subjectCard.width-64-62*3)/63;height:7
+                        color:index<63*subjectCard.modelData.learned/Math.max(1,subjectCard.modelData.total)?subjectCard.mark:win.line
+                    }}
+                }
+                Tag {anchors.right:parent.right;anchors.rightMargin:30;y:28;text:parent.modelData.exam_date?"Экзамен   "+win.date(parent.modelData.exam_date):""}
                 Click {id:hover;onClicked:{win.subject=parent.modelData.id;win.choose(win.subject)}}
+                Row {
+                    x:32;y:parent.height-88;spacing:12
+                    Btn {label:"Каталог";icon:"\ue8fd";onClicked:{win.subject=subjectCard.modelData.id;win.choose(win.subject)}}
+                    Btn {
+                        visible:!!subjectCard.last
+                        label:"Продолжить № "+(subjectCard.last?.number||"")
+                        selected:true;tint:subjectCard.mark
+                        onClicked:win.openTicket(subjectCard.last.id)
+                    }
+                    Btn {
+                        visible:!!subjectCard.nextItem && subjectCard.nextItem!==subjectCard.last
+                        label:"К изучению № "+(subjectCard.nextItem?.number||"")
+                        onClicked:win.openTicket(subjectCard.nextItem.id)
+                    }
+                }
             }
         }
     }
@@ -94,33 +210,49 @@ Item {
     Component {
         id:catalogue
         Item {
+            function snapshot(){
+                win.catalogue={search:filter.text,topic:topic.currentIndex,kind:kind.currentIndex,
+                    y:items.contentY,ids:items.model.map(t=>t.id),low:lower.text,high:upper.text}
+            }
             Btn {width:52;icon:"\ue72b";onClicked:work.back()}
-            Heading {x:78;y:3;width:510;text:work.meta?.short||""}
-            Field {id:lower;x:598;width:90;placeholderText:"От №"}
-            Field {id:upper;x:694;width:90;placeholderText:"До №"}
-            Row {x:800;spacing:10
+            Heading {x:78;y:3;width:178;text:work.meta?.short||""}
+            Row {x:258;spacing:8
+                Btn {objectName:"resumeRound";visible:!!work.meta?.unfinished;width:199;selected:true;tint:win.cool
+                    label:"Продолжить · "+(work.meta?.unfinished||0);onClicked:{snapshot();work.resume()}}
+                Btn {objectName:"openReport";visible:!!work.meta?.hasReport;width:117;label:"Итоги";onClicked:{snapshot();work.showReport()}}
+            }
+            Field {id:lower;x:598;width:90;placeholderText:"От №";text:win.catalogue.low||""}
+            Field {id:upper;x:694;width:90;placeholderText:"До №";text:win.catalogue.high||""}
+            Row {anchors.right:parent.right;spacing:10
                 Repeater {model:["Тренажёр","Ошибки","Экзамен"]
-                    Btn {required property string modelData;label:modelData;width:195;onClicked:work.start(label,Number(lower.text),Number(upper.text))}}
+                    Btn {required property string modelData;label:modelData;width:195;onClicked:{
+                        snapshot()
+                        work.start(label,Number(lower.text),Number(upper.text),items.model)
+                    }}}
             }
             Plate {
-                y:67;width:1406;height:677;frame:true
-                Field {id:filter;x:26;y:24;width:637;placeholderText:"Название или номер билета"}
-                Pick {id:topic;x:682;y:24;width:430;model:["Все темы"].concat(work.topics.map(t=>t.title))}
-                Pick {id:kind;x:1130;y:24;width:247;model:["Все материалы","Теория","Практика"]}
-                ListView {id:items;x:26;y:95;width:1355;height:553;clip:true
-                    model:work.subset.filter(t=>(!kind.currentIndex || t.kind===(kind.currentIndex===1?"theory":"practice"))
+                y:67;width:parent.width;height:parent.height-67;frame:true
+                Field {id:filter;x:26;y:24;width:parent.width-769;text:win.catalogue.search;placeholderText:"Название или номер билета"}
+                Pick {id:topic;x:parent.width-724;y:24;width:430;currentIndex:win.catalogue.topic;model:["Все темы"].concat(work.topics.map(t=>t.title))}
+                Pick {id:kind;objectName:"catalogueFilter";x:parent.width-276;y:24;width:247;currentIndex:win.catalogue.kind;model:["Все материалы","Теория","Практика","Пилотная подборка","С моделью"]}
+                ListView {id:items;x:26;y:95;width:parent.width-51;height:parent.height-124;clip:true
+                    Component.onCompleted:Qt.callLater(function(){if(items)items.contentY=Math.min(win.catalogue.y,Math.max(0,items.contentHeight-items.height))})
+                    model:work.subset.filter(t=>(!kind.currentIndex || (kind.currentIndex===3?t.pilot:kind.currentIndex===4?Library.pick(t.id)>=0:t.kind===(kind.currentIndex===1?"theory":"practice")))
                         &&(!topic.currentIndex || t.topic_id===work.topics[topic.currentIndex-1]?.id)
                         &&(t.number+" "+t.title).toLowerCase().includes(filter.text.toLowerCase()))
                     delegate: Rectangle {
                         required property var modelData
-                        width:1352;height:75;color:hover.containsMouse?"#292b2a":"transparent"
+                        width:items.width-3;height:75;color:hover.containsMouse?"#292b2a":"transparent"
                         Rectangle {y:74;height:1;width:parent.width;color:win.line}
-                        Tag {x:5;y:23;text:String(parent.modelData.number).padStart(2,"0");font.pixelSize:22;color:win.hot}
-                        T {x:79;y:9;width:1030;text:parent.modelData.title}
-                        T {x:79;y:40;width:1030;text:(parent.modelData.kind==="theory"?"Теория":"Практика")+"   ·   "+parent.modelData.topic;font.pixelSize:15;color:win.dim}
-                        Tag {x:1124;y:25;text:parent.modelData.secured?"Закреплено":(["Не начато","В работе","Освоено"])[parent.modelData.status];color:parent.modelData.status===2?win.cool:win.dim}
-                        T {x:1303;y:18;text:"›";font.pixelSize:26}
-                        Click {id:hover;onClicked:win.ticket=parent.modelData.id}
+                        Tag {x:5;y:23;text:parent.modelData.topic_id==="cx-review"?"↺":String(parent.modelData.number).padStart(2,"0");font.pixelSize:22;color:win.hot}
+                        T {x:79;y:9;width:parent.width-322;text:parent.modelData.title}
+                        T {x:79;y:40;width:parent.width-322;text:(parent.modelData.kind==="theory"?"Теория":"Практика")+"   ·   "+parent.modelData.topic;font.pixelSize:15;color:win.dim}
+                        Tag {x:parent.width-228;y:25;text:parent.modelData.secured?"Закреплено":(["Не начато","В работе","Понял"])[parent.modelData.status];color:parent.modelData.status===2?win.cool:win.dim}
+                        T {x:parent.width-49;y:18;text:"›";font.pixelSize:26}
+                        Click {id:hover;onClicked:{
+                            snapshot()
+                            win.ticket=parent.modelData.id
+                        }}
                     }
                     ScrollBar.vertical:ScrollBar{}
                     T {visible:items.count===0;text:"В этой выборке нет материалов.";color:win.dim}

@@ -14,9 +14,21 @@ Plate {
     Loader {
         id:body
         x:33;y:78;width:754
-        sourceComponent:({"Задача":task,"Команды":commands,"Коррекция":correct,"Завершить занятие":finish,
-            "Со вчера":list,"Сроки":list,"Из журнала":list,"Найти задачу":list,"Шаблоны":template,
-            "Работа":log,"Связанные материалы":links})[dlg.name]||null
+        sourceComponent:({"Задача":task,"Команды":commands,"Коррекция":correct,"Завершить занятие":finish,"Новая серия":replaceRound,
+            "Со вчера":list,"Сроки":list,"Просроченные сроки":list,"Из журнала":list,"Найти задачу":list,"Шаблоны":template,
+            "Нагрузка дня":loadDetails,"Редактирование":editMaterial,"Повторить перед чтением":links,"Работа":log,"Связанные материалы":links})[dlg.name]||null
+    }
+    Component {
+        id:replaceRound
+        Column {
+            spacing:20
+            T {width:744;wrapMode:Text.Wrap;text:"Осталось карточек в текущей серии — "+dlg.args.count+". Если начать новую, оценки сохранятся, а очередь и незаконченный ответ будут удалены."}
+            Row {spacing:14
+                Btn {label:"Продолжить текущую";filled:true;onClicked:win.resumeRound()}
+                Btn {objectName:"replaceRound";label:"Начать новую";onClicked:if(cx.act("startRound",dlg.args.request))win.resumeRound()}
+                Btn {label:"Отмена";onClicked:win.closeForm()}
+            }
+        }
     }
     Component {
         id:finish
@@ -79,15 +91,17 @@ Plate {
             property var checked:[]
             property bool carry:dlg.name==="Со вчера"
             property bool search:dlg.name==="Найти задачу"
+            property bool overdue:dlg.name==="Просроченные сроки"
+            property bool deadlines:dlg.name==="Сроки"||overdue
             spacing:12
             Field {id:filter;width:754;visible:pick.search;placeholderText:"Название, группа, предмет или дата"}
             ListView {
                 width:754;height:452;clip:true
-                model:pick.search?cx.query("search",{text:filter.text}):pick.carry?win.db.carry:dlg.name==="Сроки"?win.db.due:win.db.home.filter(t=>t.status==="plan"&&!win.c.tasks.includes(t.id))
+                model:pick.search?cx.query("search",{text:filter.text}):pick.carry?win.db.carry:pick.deadlines?(pick.overdue?win.db.overdue:win.db.due):win.db.home.filter(t=>t.status==="plan"&&!win.c.tasks.includes(t.id))
                 delegate:Item {
                     required property var modelData
                     width:754;height:57
-                    Tag {x:8;height:55;color:win.hot;text:pick.carry?(pick.checked.includes(parent.modelData.id)?"[✓]":"[ ]"):win.date(dlg.name==="Сроки"?parent.modelData.due:parent.modelData.day)}
+                    Tag {x:8;height:55;color:pick.overdue?win.red:win.hot;text:pick.carry?(pick.checked.includes(parent.modelData.id)?"[✓]":"[ ]"):win.date(pick.deadlines?parent.modelData.due:parent.modelData.day)}
                     T {x:96;height:55;width:635;text:parent.modelData.title}
                     Rectangle {y:56;width:754;height:1;color:win.line}
                     Click {onClicked:{
@@ -107,11 +121,37 @@ Plate {
     }
     Component {
         id:template
-        Column {spacing:14
-            Field {id:templateName;width:754;placeholderText:"Название нового шаблона"}
-            Btn {label:"Сохранить задачи выбранного дня";onClicked:dlg.save("template",{name:templateName.text,save:true})}
-            ListView {width:754;height:240;clip:true;model:Object.keys(win.db.templates)
-                delegate:Btn {required property string modelData;label:"Применить · "+modelData;onClicked:dlg.save("template",{name:modelData,save:false})}}
+        Templates {}
+    }
+    Component {
+        id:loadDetails
+        Column {
+            spacing:14
+            LoadMeter {width:754;value:win.db.current.forecast}
+            T {
+                width:754;color:win.gold;font.pixelSize:17
+                text:win.db.current.forecast.count?(win.db.current.forecast.level===4?"Больше всего превышен лимит   ·   ":"Ближе всего к лимиту   ·   ")+win.db.current.forecast.reason:"План на этот день пуст"
+            }
+            ListView {
+                width:754;height:Math.min(344,Math.max(1,count)*55);clip:true
+                model:win.db.current.forecast.details
+                ScrollBar.vertical:ScrollBar{}
+                delegate:Item {
+                    required property var modelData
+                    width:736;height:55
+                    Tag {width:31;height:55;color:parent.modelData.done?win.cool:win.hot
+                        text:parent.modelData.done?"✓":parent.modelData.main?"★":""}
+                    T {x:36;width:430;height:55;font.pixelSize:17;text:parent.modelData.title}
+                    Tag {x:475;width:137;height:55;font.letterSpacing:0
+                        text:parent.modelData.travel?"Дорога +"+win.span(parent.modelData.travel):""}
+                    Tag {x:617;width:105;height:55;horizontalAlignment:Text.AlignRight;color:win.ink
+                        text:(parent.modelData.estimated?"≈ ":"")+win.span(parent.modelData.length+parent.modelData.travel)}
+                    Rectangle {y:54;width:parent.width;height:1;color:win.line}
+                    Click {onClicked:win.edit(win.db.current.items.find(t=>t.id===parent.modelData.id))}
+                }
+            }
+            T {width:754;wrapMode:Text.Wrap;color:win.dim;font.pixelSize:16
+                text:"≈  Без длительности считаем "+win.db.settings.minutes+" мин на основную задачу, 15 мин на дополнительную и 45 мин на дело с точным началом. Дорога до места включена в итог. Нажми на строку, чтобы уточнить время."}
         }
     }
     Component {
@@ -129,10 +169,14 @@ Plate {
         }
     }
     Component {
+        id:editMaterial
+        MaterialEditor {entry:dlg.args}
+    }
+    Component {
         id:links
         ListView {height:400;clip:true;model:win.lib.items.filter(i=>dlg.args.ids.includes(i.id))
             delegate:Item {required property var modelData;height:60;width:754
-                T {width:740;height:60;text:parent.modelData.number+"     "+parent.modelData.title}
+                T {width:740;height:60;text:win.sub(parent.modelData.sub)+"  ·  "+(parent.modelData.topic_id==="cx-review"?"Основы":parent.modelData.number)+"    "+parent.modelData.title}
                 Click {onClicked:win.openTicket(parent.modelData.id)}
             }}
     }

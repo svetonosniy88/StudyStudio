@@ -6,6 +6,7 @@ import pytest
 
 from cortex.clock import Focus, duration, redistribute, workday
 from cortex.storage import Store, open_profile, shift, snapshot
+from cortex.study import PILOT, PARENTS, exercises, export_text
 from studyqueues.studio_store import StudioStore, work_coefficient
 
 
@@ -132,6 +133,20 @@ def test_seven_day_window_and_recurring_tasks(store):
     assert days==[DAY,shift(DAY,1),shift(DAY,4)]
 
 
+def test_overdue_deadlines_do_not_displace_upcoming_ones(store):
+    with store.db:
+        older = store.task(dict(title='Старый срок', day=DAY, due=shift(DAY,-3)))
+        recent = store.task(dict(title='Вчерашний срок', day=DAY, due=shift(DAY,-1)))
+        today = store.task(dict(title='Сдать сегодня', day=DAY, due=DAY))
+        store.task(dict(title='Закрытый срок', day=DAY, due=shift(DAY,-2), status='done'))
+    plan = store.plan(DAY,DAY,7)
+
+    assert [task['id'] for task in plan['overdue']] == [older['id'],recent['id']]
+    assert [task['due'] for task in plan['due'][:4]] == [DAY,shift(DAY,1),shift(DAY,3),shift(DAY,5)]
+    assert plan['due'][0]['id'] == today['id']
+    assert store.one('task',recent['id'])['status'] == 'plan'
+
+
 def test_worklog_edit_undo_and_transfer(store,tmp_path):
     original=store.statistics(DAY,DAY)['ws']
     with store.db:
@@ -167,3 +182,80 @@ def test_contact_times_and_invalid_task(store):
         store.task(dict(day=DAY,title='Ошибка',at='24:01'))
     with pytest.raises(ValueError):
         store.task(dict(day=DAY,title='Ошибка',repeat='0'))
+
+
+def test_edit_parents_and_restore(store, tmp_path):
+    key = 'demo-bolzano'
+    ticket = store.material(key)
+    assert store.parents(ticket) == ['demo-limit']
+    with pytest.raises(ValueError, match='Циклическая'):
+        store.edit_material(dict(store.material('demo-limit'), parents=[key]))
+    with pytest.raises(ValueError):
+        store.edit_material(dict(ticket, parents=['demo-limits-practice']))
+    with store.db:
+        store.edit_material(dict(ticket, parents=[], main='Ручная правка'))
+        store.set_status(key, 2, True)
+    snap = tmp_path/'edited.sqlite3'
+    store.backup(snap)
+    restored = open_profile(tmp_path/'restored', DAY, source=snap)
+    try:
+        item = restored.material(key)
+        assert restored.parents(item) == []
+        assert item['main'] == 'Ручная правка'
+        assert item['status'] == 2 and item['secured']
+    finally:
+        restored.close()
+
+
+def test_study_import_skips_user_history(store, tmp_path):
+    key = 'demo-limits-practice'
+    store.set_status('demo-limit', 2, True)
+    with store.db:
+        store.put('draft:note'+key, 'Личное')
+        store.edit_material(dict(store.material(key), parents=['demo-bolzano']))
+    clean = Store(tmp_path/'new', DAY)
+    try:
+        before = clean.rows('task')
+        with clean.db:
+            clean.import_catalogue(store.path)
+        assert clean.parents(clean.material(key)) == ['demo-bolzano']
+        assert clean.material('demo-limit')['status'] == 0
+        assert clean.get('draft:note'+key) is None
+        assert clean.rows('task') == before
+        with pytest.raises(ValueError, match='пустой профиль'):
+            clean.import_catalogue(store.path)
+    finally:
+        clean.close()
+
+
+def test_study_task_template_and_code(store):
+    intro = 'Числа от 1 до 10.\n\n'
+    one = '**1.** Напиши код.\n```text\n2. Это вывод программы.\n```'
+    two = '**2. Сумма.** Найди сумму.'
+    text = intro + one + '\n\n' + two
+    assert exercises(text) == [intro + one, intro + two]
+    assert exercises('1. А\n3. Б') == ['1. А\n3. Б']
+    item = dict(store.material('demo-limits-practice'), main=text,
+                explanation='Ответ ![График](data:image/png;base64,QUJD)')
+    full = export_text(item, 'Матанализ')
+    assert one in full and two in full and 'График' in full and 'base64' not in full
+    task = export_text(item, 'Матанализ', 1)
+    assert intro + two in task and one not in task and 'Ответ' not in task
+    assert task.endswith('Моё решение:\n\n')
+    with pytest.raises(ValueError):
+        export_text(item, 'Матанализ', -1)
+
+
+def test_study_pilot_coverage_and_graph():
+    assert len(PILOT) == 40
+    assert PILOT.keys() <= PARENTS.keys()
+    for key, (task, answer) in PILOT.items():
+        assert task.strip() and answer.strip()
+        pending = PARENTS[key].copy()
+        visited = set()
+        while pending:
+            parent = pending.pop()
+            assert parent != key
+            if parent not in visited:
+                visited.add(parent)
+                pending.extend(PARENTS.get(parent, []))

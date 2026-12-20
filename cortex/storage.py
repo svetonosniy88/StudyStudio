@@ -12,11 +12,14 @@ from uuid import uuid4
 from studyqueues.learning_store import encoded
 from studyqueues.studio_store import StudioStore, work_coefficient
 from .clock import decimal, duration, redistribute, workday
+from .study import PARENTS, REFRESHERS
+from .series import practice_changed
+from .planning import LIMITS, conflict, forecast, missing_rows, sort_key, template_row, templates, travel_for
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULTS = dict(minutes=50, goal=200, travel=60, meditation=10, places={}, splash=True)
+DEFAULTS = dict(minutes=50, goal=200, travel=60, meditation=10, warmupMinutes=45, places={}, splash=True, **LIMITS)
 TASK = dict(id='', day='', title='', status='plan', kind='task', main=True, at='', length=0,
-            due='', place='', travel='', subject='', group='', note='', repeat='', parent='', moves=0)
+            due='', place='', travel='', subject='', group='', note='', repeat='', parent='', moves=0, block='')
 WEEK = ['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС']
 MONTH = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
 
@@ -113,7 +116,85 @@ class Store(StudioStore):
         """)
         if not self.get('version'):
             self.migrate(today, demo)
+        with self.db:
+            self.add_refreshers()
         self.settings = {**DEFAULTS, **self.get('settings', {})}
+
+    def add_refreshers(self):
+        if not self.db.execute("SELECT 1 FROM materials WHERE id IN ('ma-archive-theory-15','tv-archive-theory-41')").fetchone():
+            return
+        self.db.execute("INSERT OR IGNORE INTO topics VALUES ('cx-review','math','Повторение основ',9999)")
+        for number, (key, title, question, main, explanation) in enumerate(REFRESHERS, 1):
+            self.db.execute("""INSERT OR IGNORE INTO materials
+                (id,topic_id,kind,number,title,question,main,explanation)
+                VALUES (?,'cx-review','theory',?,?,?,?,?)""",
+                (key, number, title, question, main, explanation))
+
+    def import_catalogue(self, source):
+        if self.db.execute("SELECT 1 FROM materials LIMIT 1").fetchone():
+            raise ValueError('Загрузить каталог можно только в пустой профиль.')
+        with closing(sqlite3.connect(source.resolve(strict=True).as_uri()+'?mode=ro', uri=True)) as src:
+            src.row_factory = sqlite3.Row
+            src.execute("BEGIN")
+            topics = [dict(row) for row in src.execute('SELECT id,subject_id,title,position FROM topics')]
+            materials = [dict(row) for row in src.execute(
+                'SELECT id,topic_id,kind,number,title,question,main,explanation FROM materials')]
+            if not materials:
+                raise ValueError('В файле нет учебных материалов.')
+            required = {}
+            for practice, theory in src.execute('SELECT practice_id,theory_id FROM dependencies'):
+                required.setdefault(practice, []).append(theory)
+            for row in materials:
+                row['question'] = row['question'].strip() or row['title']
+                row['requires'] = required.get(row['id'], [])
+        self.import_package(dict(format='studyqueues-learning-1', topics=topics, materials=materials))
+        self.add_refreshers()
+
+    def parents(self, ticket):
+        saved = self.get('parents:'+ticket['id'])
+        if saved is not None:
+            return saved
+        if ticket['kind'] == 'practice':
+            return [row[0] for row in self.db.execute(
+                'SELECT theory_id FROM dependencies WHERE practice_id=?', (ticket['id'],))]
+        return [key for key in PARENTS.get(ticket['id'], ())
+                if self.db.execute('SELECT 1 FROM materials WHERE id=?', (key,)).fetchone()]
+
+    def edit_material(self, fields):
+        key = fields['id']
+        ticket = self.material(key)
+        title = fields['title'].strip()
+        if not title or len(title) > 500 or not fields['main'].strip():
+            raise ValueError('Нужны заголовок до 500 символов и основной текст.')
+        parents = list(dict.fromkeys(fields['parents']))
+        challenge = fields.get('challenge')
+        if challenge and (len(challenge) != 2 or not all(part.strip() for part in challenge)):
+            raise ValueError('Заполните условие и решение задачи.')
+        pending = parents.copy()
+        seen = set()
+        while pending:
+            parent = pending.pop()
+            if parent == key:
+                raise ValueError('Циклическая связь. Проверьте список предыдущих тем.')
+            if parent in seen:
+                continue
+            seen.add(parent)
+            item = self.material(parent)
+            if item['kind'] != 'theory':
+                raise ValueError('Выберите теоретический материал.')
+            pending.extend(self.parents(item))
+        if challenge:
+            self.put('challenge:'+key, challenge)
+        if ticket['kind'] == 'practice':
+            self.db.execute('DELETE FROM dependencies WHERE practice_id=?', (key,))
+            self.db.executemany('INSERT INTO dependencies VALUES (?,?)', [(key, parent) for parent in parents])
+            if fields['main'] != ticket['main']:
+                self.put('retry:'+key, [])
+                practice_changed(self,ticket)
+        else:
+            self.put('parents:'+key, parents)
+        self.db.execute('UPDATE materials SET title=?,question=?,main=?,explanation=? WHERE id=?',
+                        (title, fields['question'], fields['main'], fields['explanation'], ticket['id']))
 
     def get(self, key, default=None):
         row = self.db.execute('SELECT payload FROM cx_kv WHERE key=?', (key,)).fetchone()
@@ -242,7 +323,7 @@ class Store(StudioStore):
             self.save('task',parent)
         return t
 
-    def generate(self, days):
+    def repeats(self, days):
         for r in self.rows('rule'):
             for day in days:
                 gap = (date.fromisoformat(day)-date.fromisoformat(r['day'])).days
@@ -258,7 +339,71 @@ class Store(StudioStore):
                     matches = gap%int(cycle)==0
                 key = r['id']+'_'+day
                 if matches and not self.db.execute("SELECT 1 FROM cx_entries WHERE kind='task' AND id=?",(key,)).fetchone():
-                    self.save('task',dict(r,id=key,day=day,status='plan',repeat='',due='',main=False))
+                    yield dict(r,id=key,day=day,status='plan',repeat='',due='',main=False)
+
+    def generate(self, days):
+        for item in self.repeats(days):
+            self.save('task', item)
+
+    def day_items(self, day):
+        items = self.rows('task', day, day)
+        if day >= self.current_day:
+            items.extend(self.repeats([day]))
+        return sorted(items, key=sort_key)
+
+    def preview(self, fields):
+        day = check_day(fields['day'])
+        items = [t for t in self.day_items(day) if t['id'] != fields.get('id')]
+        candidate = dict(TASK, **fields)
+        check_time(candidate['at'])
+        candidate['length'] = int(decimal(candidate['length'] or 0, 0, 1440))
+        if candidate['travel'] != '':
+            candidate['travel'] = int(decimal(candidate['travel'], 0, 1440))
+        return dict(forecast(day, items + [candidate], self.settings),
+                    conflict=conflict(candidate, items, self.settings))
+
+    def template_preview(self, day, rows):
+        existing = self.day_items(day)
+        extra = missing_rows(rows, existing)
+        added = [dict(TASK, **row, day=day) for row in extra]
+        warning = ''
+        for i, item in enumerate(added):
+            warning = conflict(item, existing + added[:i], self.settings)
+            if warning:
+                break
+        return dict(add=len(added), skipped=len(rows)-len(added), conflict=warning,
+                    forecast=forecast(day, existing+added, self.settings))
+
+    def save_template(self, name, rows):
+        name = name.strip()
+        if not name or len(name) > 60:
+            raise ValueError('Укажите название шаблона до 60 символов.')
+        if not rows:
+            raise ValueError('Добавьте хотя бы один пункт.')
+        cleaned = []
+        for raw in rows:
+            row = template_row(raw)
+            row['title'] = row['title'].strip()
+            if not row['title'] or len(row['title']) > 500:
+                raise ValueError('Укажите название задачи до 500 символов.')
+            check_time(row['at'])
+            row['length'] = int(decimal(row['length'] or 0, 0, 1440))
+            if row['block'] not in ('am', '', 'pm') or type(row['main']) is not bool:
+                raise ValueError('Проверьте тип задачи.')
+            cleaned.append(row)
+        saved = self.get('templates', {})
+        saved[name] = cleaned
+        self.put('templates', saved)
+
+    def apply_template(self, day, name):
+        rows = templates(self.get('templates', {})).get(name)
+        if rows is None:
+            raise ValueError('Шаблон не найден.')
+        extra = missing_rows(rows, self.day_items(day))
+        for row in extra:
+            self.task(dict(row, day=day))
+        self.put('template:'+day, name)
+        return len(extra)
 
     def log(self, f):
         old = self.one('log',f['id']) if f.get('id') else {}
@@ -310,31 +455,35 @@ class Store(StudioStore):
         shown = self.statistics(days[0],days[-1])['days']
         tasks = self.rows('task',days[0],days[-1])
         def ordered(items):
-            return sorted(items,key=lambda t:t['at'] or '99')
+            return sorted(items, key=sort_key)
         cards = []
         for day in days:
             d = date.fromisoformat(day)
             items = ordered([t for t in tasks if t['day']==day])
+            highlights = sorted(items, key=lambda t: (t['status']!='plan', not (t['main'] or t['at']),
+                                                        bool(t.get('block')) and not t['main']))[:5]
             cards.append(dict(day=day,weekday=WEEK[d.weekday()],title=f'{d.day} {MONTH[d.month-1]}',
-                              items=items,load=sum(t['length'] for t in items if t['status']=='plan'),
+                              items=items,highlights=highlights,forecast=forecast(day, items, self.settings),
                               **shown.get(day,dict(seconds=0,ws=0))))
         home = ordered(self.rows('task',today,today))
         due = [json.loads(row[0]) for row in self.db.execute("""SELECT payload FROM cx_entries WHERE kind='task'
                 AND json_extract(payload,'$.due')!='' AND json_extract(payload,'$.status')='plan'
                 ORDER BY json_extract(payload,'$.due')""")]
+        overdue = [task for task in due if task['due'] < today]
+        upcoming = [task for task in due if task['due'] >= today]
         carry = [] if self.get('dismissed')==today else [
             r for r in self.rows('task',shift(today,-1),shift(today,-1))
-            if r['status']=='plan' and not r['repeat'] and '_' not in r['id'] and r['kind']=='task']
+            if r['status']=='plan' and not r['repeat'] and '_' not in r['id'] and r['kind']=='task'
+            and (not r.get('block') or r['main'] or r['due'])]
         agenda = [t for t in self.rows('task',today,shift(today,1)) if t['kind']!='task' and t['status']=='plan']
         for t in agenda:
-            travel = t['travel']
-            if travel=='':
-                travel = self.settings['places'].get(t['place'],self.settings['travel'])
+            travel = travel_for(t, self.settings)
             t['start'] = datetime.fromisoformat(t['day']+'T'+t['at']).timestamp()
             t['leave'] = t['start'] - (travel*60 if t['kind']=='event' else 0)
-        return dict(today=today,selected=selected,cards=cards,current=cards[2],home=home,due=due,
+        return dict(today=today,selected=selected,cards=cards,current=cards[2],home=home,due=upcoming,overdue=overdue,
                     carry=carry,agenda=agenda,stats=stats,ws=stats['days'].get(today,{}).get('ws',0),
-                    settings=self.settings,templates=self.get('templates',{}),undo=bool(self.get('undo')),
+                    settings=self.settings,templates=templates(self.get('templates',{})),undo=bool(self.get('undo')),
+                    applied=self.get('template:'+selected, ''),homeForecast=forecast(today, home, self.settings),
                     sets=self.rows('set',selected,selected),week=monday(selected),
                     diary=self.get('days'+selected,{}),weekly=self.get('weeks'+monday(selected),{}),
                     projects=[dict(id=t['id'],title=t['title']) for t in tasks if t['status']=='plan' and not t['parent']])

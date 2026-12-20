@@ -65,6 +65,18 @@ def run(directory):
     try:
         QTest.qWait(1050)
         assert not w.property('boot')
+        earliest_due = min([today] + [task['due'] for task in b.data['overdue']])
+        missed = (datetime.fromisoformat(earliest_due).date()-timedelta(days=1)).isoformat()
+        upcoming = b.data['due']
+        assert b.act('task',{'title':'Пропущенный срок','day':missed,'due':missed,'main':False})
+        assert b.data['due']==upcoming
+        assert b.data['overdue'][0]['title']=='Пропущенный срок'
+        click(1200,822)
+        assert w.property('dialog')=='Просроченные сроки'
+        click(600,270)
+        assert w.property('dialog')=='Задача'
+        assert w.property('params')['title']=='Пропущенный срок'
+        key(Qt.Key_Escape)
         shot('Today')
         key(Qt.Key_N,True)
         shot('Task')
@@ -93,7 +105,7 @@ def run(directory):
         click(340,300)
         assert w.property('ticket')=='demo-limit'
         shot('Reader')
-        click(804,119)
+        click(685,119)
         shot('Lab')
         click(1395,113)
         click(1257,605)
@@ -115,6 +127,27 @@ def run(directory):
         QTest.qWait(260)
         assert store.get('draft:day'+today,'').startswith('Закончил')
         shot('Day')
+        click(222,256)
+        assert w.property('dialog')=='Нагрузка дня'
+        shot('Load')
+        key(Qt.Key_Escape)
+        click(489,207)
+        assert w.property('dialog')=='Шаблоны'
+        shot('Templates')
+        assert b.data['current']['forecast']['suggested']=='Загруженный день'
+        click(783,186)
+        shot('TemplateEditor')
+        click(1030,278)
+        w.findChild(QQuickItem,'saveTemplate').clicked.emit()
+        QTest.qWait(130)
+        assert b.data['templates']['Загруженный день'][0]['main']
+        before = len(b.data['home'])
+        w.findChild(QQuickItem,'applyTemplate').clicked.emit()
+        QTest.qWait(130)
+        assert len(b.data['home'])==before+5 and b.data['applied']=='Загруженный день'
+        click(489,207)
+        assert not w.findChild(QQuickItem,'applyTemplate').isEnabled()
+        key(Qt.Key_Escape)
         click(436,120)
         shot('Week')
         click(544,116)
@@ -141,6 +174,46 @@ def run(directory):
         b.tick()
         assert not b.clock['rest']
         w.setProperty('notice','')
+        click(290,430)
+        shot('Warmup')
+        click(1380,236)
+        editor = w.findChild(QQuickItem,'warmupList')
+        assert editor is not None
+        editor.setProperty('text','Разминка плеч | 20\nПриседания | 45\nПотягивания')
+        QTest.qWait(100)
+        click(636,757)
+        assert b.clock['warmup']['left']==20 and b.clock['warmup']['auto']
+        go(1)
+        now+=timedelta(seconds=38)
+        b.tick()
+        assert b.clock['warmup']['index']==1
+        click(1030,37)
+        assert w.property('page')==3
+        shot('WarmupLive')
+        click(828,763)
+        now+=timedelta(seconds=120)
+        b.tick()
+        assert b.clock['warmup']['paused'] and b.clock['warmup']['left']==27
+        click(827,763)
+        now+=timedelta(seconds=70)
+        b.tick()
+        assert not b.clock['rest'] and not b.clock['running']
+        entries = [v for v in store.rows('log',today,today) if v['kind']=='exercise']
+        assert len(entries)==1 and entries[0]['seconds']==95
+        w.setProperty('notice','')
+        click(1350,143)
+        click(636,757)
+        assert b.clock['rest']=='exercise' and not b.clock['warmup']['auto']
+        now+=timedelta(seconds=31)
+        b.tick()
+        assert b.clock['warmup']['paused'] and not b.clock['warmup']['left']
+        shot('WarmupManual')
+        click(1080,763)
+        assert b.clock['warmup']['left']==45
+        click(600,763)
+        assert b.clock['warmup']['index']==0
+        click(1320,763)
+        assert not b.clock['rest'] and b.clock['seconds']==seconds
         go(5)
         shot('Stats')
         go(6)

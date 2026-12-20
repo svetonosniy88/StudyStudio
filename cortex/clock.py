@@ -42,6 +42,7 @@ class Focus:
         return sum(self.state['parts'].values())
 
     def credit(self, count):
+        self.state['worked'] = self.state.get('worked',0) + count
         parts = self.state['parts']
         key = self.state['subject']
         parts[key] = parts.get(key, 0) + count
@@ -105,7 +106,9 @@ class Focus:
 
     def reset(self, strict):
         selected = self.selected
+        reminders = {k:self.state[k] for k in ('worked','workDay','remindAt') if k in self.state}
         self.__init__(monotonic=self.time)
+        self.state.update(reminders)
         self.state['strict'] = strict
         self.choose(selected)
 

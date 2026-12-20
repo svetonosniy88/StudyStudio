@@ -6,10 +6,15 @@ import traceback
 from uuid import uuid4
 
 from PySide6.QtCore import QObject, Property, QTimer, Signal, Slot, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from studyqueues.learning_store import GRADES
 from .clock import Focus, duration, decimal, workday
-from .storage import check_day, check_time, shift, TASK
+from .storage import check_day, check_time, shift, TASK, ROOT
+from .study import PILOT, exercises, export_text
+from .planning import LIMITS, template_row
+from . import series, warmup
+
+CATALOGUE = ROOT.parent/'study-studio-data'/'learning.sqlite3'
 
 
 class Bridge(QObject):
@@ -18,6 +23,7 @@ class Bridge(QObject):
     libraryChanged = Signal()
     message = Signal(str)
     alert = Signal(str,bool)
+    stepChanged = Signal(str)
 
     def __init__(self, store, now=datetime.now):
         super().__init__()
@@ -26,6 +32,7 @@ class Bridge(QObject):
         self.today = self.selected = workday(now())
         self.period = 7
         self.focus = Focus(store.get('focus'))
+        self.reset_workday()
         self.rest = store.get('rest')
         self.alarms = set(store.get('alarms',[]))
         self._data = {}
@@ -61,11 +68,19 @@ class Bridge(QObject):
             t.title AS topic,t.subject_id AS sub,
             (SELECT grade FROM checks WHERE material_id=m.id ORDER BY at DESC LIMIT 1) AS last
             FROM materials m JOIN topics t ON t.id=m.topic_id ORDER BY m.number,t.position,m.rowid""")]
+        retries = {r[0][6:]:json.loads(r[1]) for r in db.execute("SELECT key,payload FROM cx_kv WHERE key LIKE 'retry:%'")}
+        for row in items:
+            row['pilot'] = row['id'] in PILOT
+            row['retry'] = retries.get(row['id'], [])
         for s in subjects:
-            rows = [r for r in items if r['sub']==s['id']]
+            rows = [r for r in items if r['sub']==s['id'] and r['topic_id']!='cx-review']
+            current = self.store.get('round:'+s['id'])
+            s['unfinished'] = len(current['cards'])-len(current['answers']) if current else 0
+            s['hasReport'] = bool(self.store.get('report:'+s['id']))
             s.update(total=len(rows), learned=sum(r['status']==2 for r in rows),
-                     errors=sum(r['last'] in GRADES[1:] for r in rows))
-        self._library = dict(subjects=subjects,items=items,topics=topics)
+                     errors=sum(len(r['retry']) if r['kind']=='practice' else r['last'] in GRADES[1:] for r in rows))
+        self._library = dict(subjects=subjects,items=items,topics=topics,
+                             canImport=not items and CATALOGUE.is_file())
         self.libraryChanged.emit()
 
     def refresh(self):
@@ -74,6 +89,12 @@ class Bridge(QObject):
         self._data['period'] = self.period
         self._data['linked'] = [self.store.one('task',key) for key in self.focus.state['tasks']]
         self.changed.emit()
+
+    def reset_workday(self):
+        state = self.focus.state
+        if state.get('workDay') != self.today:
+            state.update(workDay=self.today, worked=0)
+            state.pop('remindAt', None)
 
     def refresh_clock(self):
         f = self.focus
@@ -86,6 +107,11 @@ class Bridge(QObject):
                      active=bool(state['start']),running=f.running,subject=state['subject'],tasks=state['tasks'],
                      rest=rest.get('kind',''),left=left,span=rest.get('span',0),day=state.get('day',self.today),
                      epoch=stamp,wall=now.strftime('%H:%M:%S'))
+        value['warmup'] = warmup.view(rest['routine'],stamp) if 'routine' in rest else {}
+        interval = self.store.settings['warmupMinutes']*60
+        worked = state['worked']
+        value['suggest'] = bool(interval and f.running and not rest and worked >= state.get('remindAt',interval))
+        value['worked'] = worked
         if value!=self._clock:
             self._clock=value
             self.pulse.emit()
@@ -101,16 +127,43 @@ class Bridge(QObject):
         self.flush()
         self.focus.pause()
         with self.store.db:
+            self.sync_warmup(self.now(), 'pause')
             self.persist()
 
-    def end_rest(self, now):
+    def sync_warmup(self, now, command=None, expected=None):
+        if not self.rest or 'routine' not in self.rest:
+            return ''
+        state = self.rest['routine']
+        stamp = int(now.timestamp())
+        old = state['index'], state['since']
+        end = warmup.advance(state, stamp)
+        if end is not None:
+            self.end_rest(datetime.fromtimestamp(end), complete=True)
+            return 'Разминка завершена'
+        if command and (expected is None or expected == state['index']):
+            if warmup.control(state, command, stamp):
+                self.end_rest(now, complete=True)
+                return 'Разминка завершена'
+        if old != (state['index'], state['since']):
+            if not state['remaining']:
+                return 'Время вышло · продолжите разминку вручную'
+            return 'Разминка · ' + state['steps'][state['index']]['title'][:48]
+        return ''
+
+    def end_rest(self, now, complete=False):
         r = self.rest
         if not r:
             return
         end = min(now.timestamp(), r.get('end',now.timestamp()))
-        self.store.save('log',dict(id=uuid4().hex,day=r['day'],kind=r['kind'],note=r['note'],
+        seconds, note = max(0,int(end-r['start'])), r['note']
+        if 'routine' in r:
+            state = r['routine']
+            seconds = state['elapsed'] + warmup.elapsed(state,int(end))
+            status = 'Завершена' if complete else 'Прервана'
+            note = f"{status} · шаг {state['index']+1} из {len(state['steps'])}"
+        self.store.save('log',dict(id=uuid4().hex,day=r['day'],kind=r['kind'],note=note,
                                   start=datetime.fromtimestamp(r['start']).isoformat(),
-                                  at=datetime.fromtimestamp(end).isoformat(), seconds=max(0,int(end-r['start']))))
+                                  at=datetime.fromtimestamp(end).isoformat(), seconds=seconds))
         self.rest=None
 
     @Slot()
@@ -132,8 +185,15 @@ class Bridge(QObject):
             if self.today==self.selected:
                 self.selected=day
             self.today=day
-            refresh=True
+            self.reset_workday()
+            refresh=dirty=True
         notices = []
+        transition = self.sync_warmup(now)
+        if transition:
+            dirty=True
+            refresh = refresh or not self.rest
+            if not self.rest:
+                notices.append((transition,False))
         if self.rest and self.rest.get('end',stamp+1)<=stamp:
             self.end_rest(now)
             refresh=dirty=True
@@ -159,12 +219,23 @@ class Bridge(QObject):
         if refresh:
             self.refresh()
         self.refresh_clock()
+        if transition and self.rest:
+            self.stepChanged.emit(transition)
         for text,home in notices:
             self.alert.emit(text,home)
 
     @Slot(str,'QVariantMap',result='QVariant')
     def query(self, name, args):
         s = self.store
+        if name in ('round','report'):
+            return s.get(name+':'+args['subject'])
+        if name=='warmup':
+            try:
+                steps = warmup.parse(args.get('text',warmup.DEFAULT))
+                return dict(steps=steps, total=sum(step['seconds'] for step in steps),
+                            defaultText=warmup.DEFAULT, auto=s.get('warmupAuto',True))
+            except ValueError as error:
+                return dict(error=str(error), steps=[], total=0)
         if name=='render':
             if not hasattr(self,'reader'):
                 from .reader import Reader
@@ -173,11 +244,21 @@ class Bridge(QObject):
         if name=='read':
             key = args['id']
             return self.pending[key] if key in self.pending else s.get('draft:'+key,None)
+        if name=='exercise':
+            tasks = exercises(s.material(args['id'])['main'])
+            index = args['exercise']
+            return tasks[index] if 0 <= index < len(tasks) else ''
+        if name=='exerciseCount':
+            return len(exercises(s.material(args['id'])['main']))
         if name=='ticket':
             m = s.material(args['id'])
+            m['challenge'] = s.get('challenge:'+m['id'], list(PILOT.get(m['id'], ())))
+            m['parents'] = self.store.parents(m)
+            m['exercises'] = len(exercises(m['main'])) if m['kind']=='practice' else 0
             m['checks'] = [dict(r) for r in s.db.execute('SELECT grade,at,note FROM checks WHERE material_id=? ORDER BY at DESC',(m['id'],))]
-            m['links'] = [r[0] for r in s.db.execute("""SELECT practice_id FROM dependencies WHERE theory_id=?
+            links = [r[0] for r in s.db.execute("""SELECT practice_id FROM dependencies WHERE theory_id=?
                       UNION SELECT theory_id FROM dependencies WHERE practice_id=?""",(m['id'],m['id']))]
+            m['links'] = list(dict.fromkeys(links + m['parents']))
             return m
         if name=='search':
             return [json.loads(r[0]) for r in s.db.execute("""SELECT payload FROM cx_entries WHERE kind='task'
@@ -189,6 +270,13 @@ class Bridge(QObject):
             return [s.one('task',key) for key in args['ids']]
         if name=='blank':
             return dict(TASK,day=self.selected)
+        if name=='forecast':
+            try:
+                return s.preview(args)
+            except (ValueError, TypeError):
+                return None
+        if name=='templatePreview':
+            return s.template_preview(self.selected, args['rows'])
         return None
 
     @Slot(str,str)
@@ -217,7 +305,7 @@ class Bridge(QObject):
                 return False
             with self.store.db:
                 update = self.dispatch(name,args)
-                if name in ('toggle','mode','finish','choose','correct','rest','return','attach','free'):
+                if name in ('toggle','mode','finish','choose','correct','rest','return','attach','free','warmup','reminder','settings'):
                     self.persist()
             if update:
                 self.refresh()
@@ -264,15 +352,40 @@ class Bridge(QObject):
             if a.get('switch') and not self.rest:
                 f.start(now,s.settings['minutes'])
             return True
+        elif name=='reminder':
+            if not f.running or self.rest:
+                raise ValueError('Работа уже на паузе.')
+            f.tick()
+            if a['action']=='accept':
+                f.pause()
+            elif a['action']=='later':
+                f.state['remindAt'] = f.state['worked'] + 300
+            elif a['action']=='skip':
+                f.state['worked'] = 0
+                f.state.pop('remindAt',None)
+            else:
+                raise ValueError('Неизвестная команда напоминания.')
         elif name=='rest':
             if self.rest:
                 raise ValueError('Уже идёт перерыв.')
             span = int(decimal(a.get('minutes',10),1,180)*60)
+            if a['kind']=='exercise':
+                steps = warmup.parse(s.get('draft:exercises',warmup.DEFAULT))
+                auto = a.get('auto',s.get('warmupAuto',True))
+                s.put('warmupAuto',auto)
             f.pause()
             self.rest = dict(day=self.today,kind=a['kind'],start=int(now.timestamp()),note=a.get('note',''))
             if a['kind']=='meditation':
                 self.rest.update(end=self.rest['start']+span,span=span)
+            elif a['kind']=='exercise':
+                self.rest['routine'] = warmup.begin(steps,auto,self.rest['start'])
+                f.state['worked'] = 0
+                f.state.pop('remindAt',None)
+        elif name=='warmup':
+            self.sync_warmup(now,a['command'],a['index'])
+            return not self.rest
         elif name=='return':
+            self.sync_warmup(now)
             self.end_rest(now)
             return True
         elif name=='select':
@@ -304,15 +417,16 @@ class Bridge(QObject):
             s.put('dismissed',self.today)
             return True
         elif name=='template':
-            templates=s.get('templates',{})
             if a['save']:
-                if not a['name'].strip():
-                    raise ValueError('Введите название шаблона.')
-                templates[a['name']]=[t['title'] for t in self._data['current']['items'] if t['kind']=='task']
-                s.put('templates',templates)
+                rows = a.get('rows')
+                if rows is None:
+                    rows = [template_row(t) for t in self._data['current']['items']
+                            if t['kind']=='task' and t['status'] in ('plan','done')]
+                s.save_template(a['name'], rows)
+                self.message.emit('Шаблон сохранён')
             else:
-                for title in templates[a['name']]:
-                    s.task(dict(title=title,day=self.selected,main=False))
+                count = s.apply_template(self.selected, a['name'])
+                self.message.emit(f'Добавлено задач · {count}' if count else 'Все пункты уже есть в плане')
             return True
         elif name=='log':
             s.log(a)
@@ -340,15 +454,40 @@ class Bridge(QObject):
                     raise ValueError('Оценки от 1 до 5.')
             s.put('days'+self.selected,{**entry,**a})
             return True
+        elif name=='importCatalogue':
+            s.import_catalogue(CATALOGUE)
+            self.load_catalogue()
+            self.message.emit('Учебные материалы загружены')
+        elif name=='copyMaterial':
+            ticket = s.material(a['id'])
+            ticket['challenge'] = s.get('challenge:'+a['id'], PILOT.get(a['id']))
+            subject = next(row['name'] for row in self._library['subjects'] if row['id']==ticket['subject_id'])
+            value = export_text(ticket, subject, a.get('exercise'), a.get('challenge', False))
+            QGuiApplication.clipboard().setText(value)
+            self.message.emit('Условие скопировано' if 'exercise' in a or a.get('challenge') else 'Билет скопирован')
+        elif name=='editMaterial':
+            s.edit_material(a)
+            self.load_catalogue()
+            self.message.emit('Материал сохранён')
         elif name=='mark':
             s.set_status(a['id'],int(a['status']),bool(a['secured']))
             self.load_catalogue()
-        elif name=='grade':
-            s.save_check(uuid4().hex,a['id'],a['grade'],a['note'])
-            s.put('draft:error'+a['id'],'')
+        elif name=='startRound':
+            series.begin(s,a['subject'],a['mode'],a['cards'],a.get('replace'))
+            self.load_catalogue()
+        elif name in ('grade','gradeExercise'):
+            series.record(s,a,name=='gradeExercise')
             self.load_catalogue()
         elif name=='settings':
             cfg = s.settings.copy()
+            if 'warmupMinutes' in a:
+                interval = decimal(a['warmupMinutes'],0,1440)
+                if not interval.is_integer():
+                    raise ValueError('Для интервала разминки укажите целое число минут.')
+                cfg['warmupMinutes'] = int(interval)
+            for key in LIMITS:
+                if key in a:
+                    cfg[key] = int(decimal(a[key],1,1440 if key=='dayMinutes' else 999))
             for k,max_n in [('goal',10000),('minutes',1440),('travel',1440),('meditation',180)]:
                 cfg[k]=int(decimal(a[k],0 if k=='travel' else 1,max_n))
             cfg['splash']=a['splash']
@@ -359,6 +498,9 @@ class Bridge(QObject):
                     if not key.strip():
                         raise ValueError('Ожидается место = минуты')
                     cfg['places'][key.strip()]=int(decimal(value,0,1440))
+            if cfg['warmupMinutes']!=s.settings['warmupMinutes']:
+                f.state['worked'] = 0
+                f.state.pop('remindAt',None)
             s.put('settings',cfg)
             s.settings=cfg
             self.message.emit('Настройки сохранены')
