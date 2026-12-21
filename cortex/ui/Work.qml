@@ -11,8 +11,13 @@ Item {
     property var queue:win.seriesQueue
     property var step:win.seriesStep
     property var drill:win.seriesMode
+    function selection(){return workReader.item?.selection?.()||null}
+    function jump(anchor){if(workReader.item?.jump)workReader.item.jump(anchor)}
+    function saveCatalogue(){
+        if(workReader.item && workReader.item.snapshot)workReader.item.snapshot()
+    }
     function savePosition(){
-        if(win.ticket && !queue.length && workReader.item)workReader.item.savePosition()
+        if(win.ticket && workReader.item?.savePosition)workReader.item.savePosition()
     }
     function back(){
         savePosition()
@@ -29,7 +34,7 @@ Item {
             return true
         }
         if(win.resultsSubject){win.resultsSubject="";return true}
-        if(win.subject){win.catalogue={search:"",topic:0,kind:0,y:0};win.subject="";win.choose("");return true}
+        if(win.subject){saveCatalogue();win.catalogue={search:"",topic:0,kind:0,y:0};win.subject="";win.choose("");return true}
         if(win.workTab!=="Дисциплины"){win.workTab="Дисциплины";return true}
         return false
     }
@@ -39,12 +44,14 @@ Item {
             return
         }
         const practical=subject==="sdia" && mode==="Экзамен"
-        const source=mode==="Тренажёр"?selection:subset
-        if(mode==="Тренажёр" && !source.some(t=>t.kind==="theory")){
+        const picked=!!win.catalogue.picked?.length
+        const mixed=picked && mode==="Тренажёр"
+        const source=(mode==="Тренажёр" || picked)?selection:subset
+        if(!mixed && mode==="Тренажёр" && !source.some(t=>t.kind==="theory")){
             win.toast("Для карточек выберите теоретические билеты")
             return
         }
-        let rows=source.filter(t=>(mode==="Ошибки" || t.kind===(practical?"practice":"theory")) && t.topic_id!=="cx-review" && (t.topic_id!=="ma-archive-supplement"||high>82||mode==="Ошибки") && (!low||t.number>=low)&&(!high||t.number<=high))
+        let rows=source.filter(t=>(mixed || mode==="Ошибки" || t.kind===(practical?"practice":"theory")) && t.topic_id!=="cx-review" && (t.topic_id!=="ma-archive-supplement"||picked||high>82||mode==="Ошибки") && (!low||t.number>=low)&&(!high||t.number<=high))
         if(mode==="Ошибки"){
             const missed=[]
             for(const row of rows){
@@ -60,6 +67,19 @@ Item {
                 let j=Math.floor(Math.random()*(i+1)),temp=rows[i];rows[i]=rows[j];rows[j]=temp
             }
             if(mode==="Экзамен")rows=rows.slice(0,practical?5:3)
+        }
+        if(mixed){
+            const cards=[]
+            for(const row of rows){
+                if(row.kind==="theory")cards.push({id:row.id})
+                else{
+                    const count=cx.query("exerciseCount",{id:row.id})
+                    if(count)cards.push({id:row.id,exercise:Math.floor(Math.random()*count)})
+                }
+            }
+            if(!cards.length){win.toast("Нет заданий для проверки");return}
+            begin(mode,cards)
+            return
         }
         begin(mode,rows.map(row=>practical?
             {id:row.id,exercise:Math.floor(Math.random()*cx.query("exerciseCount",{id:row.id}))}:
@@ -189,7 +209,8 @@ Item {
                 onTextEdited:cx.write("free",text);onAccepted:add.clicked()}
             Btn {id:add;x:974;y:140;width:175;filled:true;label:"Добавить";onClicked:if(cx.act("free",{title:task.text,day:win.db.today,main:false})){task.text="";cx.write("free","")}}
             Btn {x:1163;y:140;width:210;label:"Из журнала";onClicked:win.form("Из журнала")}
-            ListView {x:30;y:211;width:1340;height:435;clip:true
+            Sweep {id:freeSweep;view:freeList;x:30;y:211;width:38;height:435;z:2}
+            ListView {id:freeList;property var sweepControl:freeSweep;x:30;y:211;width:1340;height:435;clip:true
                 model:win.db.linked
                 delegate:TaskRow {required property var modelData;width:1340;entry:modelData}}
         }
@@ -198,9 +219,11 @@ Item {
     Component {
         id:catalogue
         Item {
+            property var picked:win.catalogue.picked||[]
             function snapshot(){
                 win.catalogue={search:filter.text,topic:topic.currentIndex,kind:kind.currentIndex,
-                    y:items.contentY,ids:items.model.map(t=>t.id),low:lower.text,high:upper.text}
+                    y:items.contentY,ids:items.model.map(t=>t.id),low:lower.text,high:upper.text,picked:picked}
+                win.track()
             }
             Btn {width:52;icon:"\ue72b";onClicked:work.back()}
             Heading {x:69;y:3;width:187;font.pixelSize:23;fontSizeMode:Text.HorizontalFit;minimumPixelSize:16;text:work.meta?.short||""}
@@ -209,13 +232,15 @@ Item {
                     label:"Продолжить · "+(work.meta?.unfinished||0);onClicked:{snapshot();work.resume()}}
                 Btn {objectName:"openReport";visible:!!work.meta?.hasReport;width:117;label:"Итоги";onClicked:{snapshot();work.showReport()}}
             }
-            Field {id:lower;x:598;width:90;placeholderText:"От №";text:win.catalogue.low||""}
-            Field {id:upper;x:694;width:90;placeholderText:"До №";text:win.catalogue.high||""}
+            Btn {x:598;width:186;visible:picked.length>0;label:"Выбрано "+picked.length+"   ×";tint:win.cool;selected:true;onClicked:picked=[]}
+            Field {id:lower;visible:!picked.length;x:598;width:90;placeholderText:"От №";text:win.catalogue.low||""}
+            Field {id:upper;visible:!picked.length;x:694;width:90;placeholderText:"До №";text:win.catalogue.high||""}
             Row {anchors.right:parent.right;spacing:10
                 Repeater {model:["Тренажёр","Ошибки","Экзамен"]
                     Btn {required property string modelData;label:modelData;width:195;onClicked:{
                         snapshot()
-                        work.start(label,Number(lower.text),Number(upper.text),items.model)
+                        work.start(label,picked.length?0:Number(lower.text),picked.length?0:Number(upper.text),
+                            picked.length?work.subset.filter(t=>picked.includes(t.id)):items.model)
                     }}}
             }
             Plate {
@@ -231,6 +256,8 @@ Item {
                 }
                 Pick {id:topic;x:parent.width-724;y:24;width:430;currentIndex:win.catalogue.topic;model:["Все темы"].concat(work.topics.map(t=>t.title))}
                 Pick {id:kind;objectName:"catalogueFilter";x:parent.width-276;y:24;width:247;currentIndex:win.catalogue.kind;model:["Все материалы","Теория","Практика","Пилотная подборка","С моделью"]}
+                Sweep {id:ticketSweep;objectName:"ticketSweep";view:items;tickets:true;chosen:picked;onSelected:ids=>picked=ids
+                    x:items.x;y:items.y;height:items.height;width:68;z:2}
                 ListView {id:items;objectName:"catalogueResults";x:26;y:95;width:parent.width-51;height:parent.height-124;clip:true
                     Component.onCompleted:Qt.callLater(function(){if(items)items.contentY=Math.min(win.catalogue.y,Math.max(0,items.contentHeight-items.height))})
                     model:work.subset.filter(t=>(!kind.currentIndex || (kind.currentIndex===3?t.pilot:kind.currentIndex===4?Library.pick(t.id)>=0:t.kind===(kind.currentIndex===1?"theory":"practice")))
@@ -239,9 +266,10 @@ Item {
                             (t.number+" "+t.title).toLowerCase().replace(/ё/g,"е").includes(filter.term)))
                     delegate: Rectangle {
                         required property var modelData
-                        width:items.width-3;height:75;color:hover.containsMouse?"#292b2a":"transparent"
+                        width:items.width-3;height:75;color:ticketSweep.checked(modelData)?"#1c3730":hover.containsMouse?"#292b2a":"transparent"
                         Rectangle {y:74;height:1;width:parent.width;color:win.line}
-                        Tag {x:5;y:23;text:parent.modelData.topic_id==="cx-review"?"↺":String(parent.modelData.number).padStart(2,"0");font.pixelSize:22;color:win.hot}
+                        Rectangle {x:0;y:20;width:61;height:35;color:"transparent";border.color:ticketSweep.checked(parent.modelData)?win.cool:win.line;visible:parent.modelData.topic_id!=="cx-review"}
+                        Tag {x:7;y:23;text:parent.modelData.topic_id==="cx-review"?"↺":String(parent.modelData.number).padStart(2,"0");font.pixelSize:22;color:win.hot}
                         T {x:79;y:9;width:parent.width-322;text:parent.modelData.title}
                         T {x:79;y:40;width:parent.width-322;text:(parent.modelData.kind==="theory"?"Теория":"Практика")+"   ·   "+parent.modelData.topic;font.pixelSize:15;color:win.dim}
                         Tag {x:parent.width-228;y:25;text:parent.modelData.secured?"Закреплено":(["Не начато","В работе","Понял"])[parent.modelData.status];color:parent.modelData.status===2?win.cool:win.dim}

@@ -94,7 +94,7 @@ Item {
                 Tag {x:16;y:14;text:String(row.modelData.position+1).padStart(2,"0");color:row.chosen?win.hot:win.dim}
                 Tag {x:63;y:12;text:report.label(row.modelData);font.pixelSize:14}
                 T {x:62;y:35;width:row.width-92;text:row.modelData.title;font.pixelSize:18}
-                Tag {anchors.right:parent.right;anchors.rightMargin:18;y:12;text:report.names[row.modelData.grade];color:report.colors[row.modelData.grade]}
+                Tag {anchors.right:parent.right;anchors.rightMargin:18;y:12;text:(row.modelData.confident?"!  ":"")+report.names[row.modelData.grade];color:report.colors[row.modelData.grade]}
                 Rectangle {y:80;width:parent.width;height:1;color:win.line}
                 Click {id:hover;onClicked:win.resultRow=row.modelData.position}
             }
@@ -103,7 +103,7 @@ Item {
     Plate {
         x:Math.floor(parent.width*.57)+20;y:231;width:parent.width-x;height:parent.height-y;frame:true;mark:win.cool
         Tag {x:28;y:24;width:parent.width-199;text:report.label(report.current);color:win.cool}
-        Tag {anchors.right:parent.right;anchors.rightMargin:28;y:24;text:report.names[report.current.grade]||"";color:report.colors[report.current.grade]||win.dim}
+        Tag {anchors.right:parent.right;anchors.rightMargin:28;y:24;text:report.current.confident?"Уверенная ошибка":report.names[report.current.grade]||"";color:report.colors[report.current.grade]||win.dim}
         Flickable {
             id:details
             x:28;y:63;width:parent.width-54;height:parent.height-158;clip:true

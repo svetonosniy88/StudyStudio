@@ -20,7 +20,11 @@ Plate {
     Item {
         anchors.fill:parent
         visible:!lab.selectedModel.view
-    Tag {x:514;y:35;text:lab.model.symbol+" = "+(lab.model.label?lab.model.label(lab.value):lab.value);color:win.cool;font.pixelSize:20}
+    Row {
+        x:500;y:26;spacing:12
+        Tag {height:40;font.letterSpacing:0;visible:!!text;text:lab.model.formula||""}
+        Scrub {objectName:"labParameter";slider:slider;label:lab.model.symbol+" = "+(lab.model.label?lab.model.label(lab.value):lab.value)}
+    }
     T {x:29;y:88;width:parent.width-60;height:68;wrapMode:Text.WordWrap;elide:Text.ElideNone;text:lab.model.hint;font.pixelSize:18}
     Canvas {
         x:31;y:164;width:parent.width-62;height:parent.height-334

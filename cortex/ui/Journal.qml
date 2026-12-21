@@ -19,7 +19,7 @@ Item {
     }
     function step(n){cx.act("select",{day:win.shift(win.db.selected,n)})}
     Row {spacing:8
-        Repeater {model:["Лента","По часам","День","Неделя","Тренировка"]
+        Repeater {model:["Лента","По часам","День","Неделя","Тренировка","Ход дня"]
             Btn {required property string modelData;label:modelData;selected:win.journalTab===label;onClicked:win.journalTab=label}}
     }
     Row {anchors.right:parent.right;spacing:9
@@ -31,7 +31,7 @@ Item {
     }
     Loader {
         y:67;width:1406;height:677
-        sourceComponent:({"Лента":ribbon,"По часам":hours,"День":day,"Неделя":week,"Тренировка":workout})[win.journalTab]
+        sourceComponent:({"Лента":ribbon,"По часам":hours,"День":day,"Неделя":week,"Тренировка":workout,"Ход дня":projection})[win.journalTab]
     }
     Component {
         id:ribbon
@@ -108,6 +108,16 @@ Item {
                         x:65+index*187;width:187;height:1728
                         Rectangle {width:1;height:parent.height;color:win.line}
                         Click {onClicked:m=>win.edit(Object.assign(cx.query("blank",{}),{day:col.modelData.day,at:String(Math.floor(m.y/72)).padStart(2,"0")+":00",length:60}))}
+                        MouseArea {
+                            anchors.fill:parent;acceptedButtons:Qt.RightButton;enabled:!!win.copiedTask
+                            property string slot:""
+                            id:pasteZone
+                            onClicked:m=>{slot=String(Math.floor(m.y/72)).padStart(2,"0")+":00";paste.popup()}
+                            Menu {
+                                id:paste
+                                MenuItem {text:"Вставить в "+pasteZone.slot;onTriggered:win.edit(Object.assign({},win.copiedTask,{day:col.modelData.day,at:pasteZone.slot}))}
+                            }
+                        }
                         Repeater {model:journal.layout(col.modelData.items)
                             Plate {required property var modelData
                                 property var eventEntry:modelData.entry
@@ -116,6 +126,7 @@ Item {
                                 fillColor:eventEntry.main?"#472a1f":"#1c3730";borderColor:eventEntry.main?win.hot:win.cool
                                 Tag {x:10;y:4;text:parent.eventEntry.at;color:parent.borderColor;font.pixelSize:13}
                                 T {x:10;y:19;width:parent.width-17;height:parent.height-22;wrapMode:Text.WordWrap;verticalAlignment:Text.AlignTop;font.pixelSize:15;text:parent.eventEntry.title}
+                                TaskActions {entry:parent.eventEntry}
                                 Click {onClicked:win.edit(parent.eventEntry)}
                             }
                         }
@@ -136,6 +147,7 @@ Item {
                     Click {onClicked:win.form("Нагрузка дня")}}
                 ListView {x:26;y:151;width:650;height:389;clip:true;model:journal.record.items
                     id:dayList
+                    property var sweepControl:journalSweep
                     property string lastDay:win.db.selected
                     property real offset:0
                     onMovementEnded:offset=contentY
@@ -148,6 +160,7 @@ Item {
                     ScrollBar.vertical:ScrollBar{}
                     delegate:TaskRow {required property var modelData;width:641;height:48;entry:modelData}
                     T {visible:!parent.count;text:"На этот день задач нет";color:win.dim}}
+                Sweep {id:journalSweep;objectName:"journalSweep";view:dayList;x:dayList.x;y:dayList.y;width:38;height:dayList.height}
                 Rectangle {x:28;y:553;width:637;height:1;color:win.line}
                 Tag {x:28;y:581;color:win.dim;text:"ОТРАБОТАНО"}
                 T {x:28;y:603;width:260;text:win.elapsed(journal.record.seconds);font.pixelSize:31;font.bold:true}
@@ -195,5 +208,6 @@ Item {
             }
         }
     }
+    Component {id:projection;DayPreview {}}
     Component {id:workout;Workout{}}
 }

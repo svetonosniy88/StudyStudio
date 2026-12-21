@@ -4,6 +4,7 @@ from PySide6.QtGui import QCursor
 
 
 class WheelKeys(QObject):
+    navigate = Signal(int)
     pressed = Signal()
     released = Signal()
     cancelled = Signal()
@@ -21,6 +22,9 @@ class WheelKeys(QObject):
         if kind == QEvent.MouseMove and window.property('wheelOpen'):
             point = event.position()
             self.moved.emit(point.x(), point.y())
+            return True
+        if kind == QEvent.MouseButtonPress and event.button() in (Qt.BackButton, Qt.ForwardButton):
+            self.navigate.emit(-1 if event.button() == Qt.BackButton else 1)
             return True
         if kind == QEvent.WindowDeactivate:
             self.cancelled.emit()

@@ -180,6 +180,8 @@ def run(directory):
         now+=timedelta(minutes=14)
         click(615,770)
         assert not b.clock['rest'] and b.clock['seconds']==seconds
+        assert w.property('page') == 2 and w.property('journalTab') == 'Тренировка'
+        go(4)
         click(305,245)
         click(636,757)
         assert b.clock['rest']=='meditation'
@@ -188,6 +190,9 @@ def run(directory):
         b.tick()
         assert not b.clock['rest']
         w.setProperty('notice','')
+        QTest.qWait(280)
+        assert w.property('page') == 2
+        go(4)
         click(290,430)
         shot('Warmup')
         click(1380,236)
@@ -215,6 +220,10 @@ def run(directory):
         entries = [v for v in store.rows('log',today,today) if v['kind']=='exercise']
         assert len(entries)==1 and entries[0]['seconds']==95
         w.setProperty('notice','')
+        QTest.qWait(280)
+        assert w.property('page') == 2
+        go(4)
+        click(290,430)
         click(1350,143)
         click(636,757)
         assert b.clock['rest']=='exercise' and not b.clock['warmup']['auto']

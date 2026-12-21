@@ -13,8 +13,8 @@ from cortex.data.learning_store import GRADES
 from .clock import Focus, duration, decimal, workday
 from .storage import backup_profile, check_day, check_time, shift, TASK, ROOT
 from .study import PILOT, exercises, export_text
-from .planning import LIMITS, template_row, minutes_for, travel_for
-from . import series, warmup
+from .planning import DEPARTURE_BUFFER, fitting, timeline, LIMITS, template_row, minutes_for, travel_for
+from . import annotations, series, warmup
 
 CATALOGUE = ROOT.parent/'study-studio-data'/'learning.sqlite3'
 
@@ -103,6 +103,7 @@ class Bridge(QObject):
         self._data = self.store.plan(self.today,self.selected,self.period)
         self._data['path'] = str(self.store.directory)
         self._data['period'] = self.period
+        self._data['reserve'] = DEPARTURE_BUFFER
         linked = []
         for key in self.focus.state['tasks']:
             task = self.store.one('task',key,missing_ok=True)
@@ -291,11 +292,18 @@ class Bridge(QObject):
                             defaultText=warmup.DEFAULT, auto=s.get('warmupAuto',True))
             except ValueError as error:
                 return dict(error=str(error), steps=[], total=0)
+        if name=='definition':
+            return annotations.TERMS.get(args['term'], ('', ''))[1]
+        if name=='outline':
+            return annotations.headings(args['html'])
+        if name=='marks':
+            return s.get('marks:'+args['id'], [])
         if name=='render':
             if not hasattr(self,'reader'):
                 from .reader import Reader
                 self.reader=Reader()
-            return self.reader.render(args['text'])
+            html = self.reader.render(args['text'])
+            return annotations.annotate(html) if args.get('terms') else html
         if name=='read':
             key = args['id']
             return self.pending[key] if key in self.pending else s.get('draft:'+key,None)
@@ -310,7 +318,9 @@ class Bridge(QObject):
             m['challenge'] = s.get('challenge:'+m['id'], list(PILOT.get(m['id'], ())))
             m['parents'] = self.store.parents(m)
             m['exercises'] = len(exercises(m['main'])) if m['kind']=='practice' else 0
-            m['checks'] = [dict(r) for r in s.db.execute('SELECT grade,at,note FROM checks WHERE material_id=? ORDER BY at DESC',(m['id'],))]
+            m['checks'] = [dict(r) for r in s.db.execute("""SELECT grade,at,note,flag.key IS NOT NULL AS confident
+                FROM checks LEFT JOIN cx_kv flag ON flag.key='confident:'||checks.id
+                WHERE material_id=? ORDER BY at DESC""",(m['id'],))]
             links = [r[0] for r in s.db.execute("""SELECT practice_id FROM dependencies WHERE theory_id=?
                       UNION SELECT theory_id FROM dependencies WHERE practice_id=?""",(m['id'],m['id']))]
             m['links'] = list(dict.fromkeys(links + m['parents']))
@@ -329,6 +339,10 @@ class Bridge(QObject):
             return [s.one('task',key) for key in args['ids']]
         if name=='blank':
             return dict(TASK,day=self.selected)
+        if name=='fitting':
+            return fitting(self._data['home'], int(args['available']), s.settings)
+        if name=='timeline':
+            return timeline(self._data['current']['items'], int(args['minute']), s.settings)
         if name=='estimate':
             item = dict(TASK, **args)
             return dict(length=minutes_for(item, s.settings), travel=travel_for(item, s.settings))
@@ -504,13 +518,29 @@ class Bridge(QObject):
                         at=at or '',due=day if kind=='due' else '',main=kind in ('task','due')))
             self.message.emit('Добавлено · '+day)
             return True
+        elif name in ('bookmark','removeBookmark'):
+            annotations.bookmark(s, a, name=='removeBookmark')
         elif name in ('task','free','attach'):
+            if name=='task' and a.get('newBookmark'):
+                anchor = a['anchor']
+                anchor['id'] = annotations.bookmark(s, anchor)
             t = s.one('task',a['id']) if name=='attach' else s.task(a)
             if name in ('free','attach'):
                 if t['id'] not in f.state['tasks']:
                     f.state['tasks'].append(t['id'])
             if a.get('day') and t['moves']>=2 and t['moves']!=a.get('moves',0):
                 self.message.emit('Повторный перенос. Проверьте объём задачи.')
+            return True
+        elif name=='sweep':
+            if a['status'] not in ('plan', 'done'):
+                raise ValueError('Недопустимый статус.')
+            for key in dict.fromkeys(a['ids']):
+                item = s.one('task', key)
+                if item['status'] in ('plan','done') and item['status'] != a['status']:
+                    s.task(dict(id=key, status=a['status']))
+            return True
+        elif name=='deleteTask':
+            s.delete_task(a['id'])
             return True
         elif name=='carry':
             for key in a['ids']:

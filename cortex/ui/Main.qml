@@ -48,6 +48,7 @@ Window {
     property bool modal:dialog.length>0 || quickBreak || wheelOpen
     Connections {
         target:wheelKeys
+        function onNavigate(direction){win.visit(direction)}
         function onPressed(){wheel.open(true)}
         function onMoved(x,y){wheel.point(x,y)}
         function onReleased(){if(wheel.held)wheel.finish()}
@@ -110,8 +111,92 @@ Window {
     function shift(d,n){return cx.query("shift",{day:d,n:n})}
     function choose(id){cx.act("choose",{id:id})}
     function resumeRound(){closeForm();content.item.resume()}
+    // One history entry per settled view, even if several properties change in one command.
+    property var past:[]
+    property var future:[]
+    property var here:null
+    property var beforeBreak:null
+    property bool inRest:!!c.rest
+    property string routeKey:JSON.stringify([page,page===2?db.selected:"",page===2?journalTab:"",
+        page===1?[workTab,subject,ticket,resultsSubject,seriesQueue.length?roundKey:""]:null])
+    onRouteKeyChanged:Qt.callLater(track)
+    Component.onCompleted:track()
+    function location(){
+        return {key:routeKey,page:page,day:db.selected,tab:journalTab,work:workTab,subject:subject,
+                ticket:ticket,trail:trail,catalogue:catalogue,results:resultsSubject,
+                round:seriesQueue.length?roundKey:""}
+    }
+    function track(){
+        if(here && here.key!==routeKey){
+            past=past.slice(-79).concat([here])
+            future=[]
+        }
+        here=location()
+    }
+    function restore(dest,returning=false){
+        if(page===1 && content.item)content.item.savePosition()
+        if(dest.page===2){
+            if(dest.day!==db.selected && !cx.act("select",{day:dest.day}))return
+            journalTab=dest.tab
+        }
+        if(dest.page===1){
+            const run=dest.round?cx.query("round",{subject:dest.subject}):null
+            const valid=run && run.key===dest.round
+            workTab=dest.work
+            catalogue=dest.catalogue
+            trail=dest.trail
+            resultsSubject=dest.results
+            subject=dest.subject
+            seriesQueue=[]
+            ticket=dest.round?"":dest.ticket
+            if(valid){
+                roundKey=run.key;seriesMode=run.mode;seriesStep=run.answers.length
+                examQuestions=run.cards.map(t=>t.exercise??0)
+                seriesQueue=run.cards.map(t=>t.id)
+                ticket=seriesQueue[seriesStep]
+            }
+        }
+        if(page!==dest.page)go(dest.page)
+        else if(page===1)choose(subject)
+        if(!returning)here=location()
+    }
+    function visit(direction){
+        if(boot || quickBreak || wheelOpen)return
+        if(dialog){
+            if(direction<0){
+                if(dialog==="Задача"){
+                    const state=modalView.item.taskState()
+                    future=future.concat([{form:state}])
+                }
+                closeForm()
+            }
+            return
+        }
+        track()
+        const stack=direction<0?past:future
+        if(!stack.length)return
+        const dest=stack[stack.length-1]
+        if(direction<0){
+            past=stack.slice(0,-1)
+            future=future.concat([here])
+        }else{
+            future=stack.slice(0,-1)
+            if(dest.form){form("Задача",dest.form);return}
+            past=past.concat([here])
+        }
+        restore(dest)
+    }
+    onInRestChanged:{
+        if(!inRest && beforeBreak){
+            const dest=beforeBreak
+            beforeBreak=null
+            if(page===3 && !modal)Qt.callLater(function(){if(win.page===3 && !win.modal)win.restore(dest,true)})
+        }
+    }
     function go(p){
         if(page===1 && ticket && content.item)content.item.savePosition()
+        if(page===1 && !ticket && content.item)content.item.saveCatalogue()
+        if(p===3 && page!==3 && !inRest)beforeBreak=location()
         if(page!==p)notice=""
         closeForm()
         page=p
@@ -131,10 +216,43 @@ Window {
         if(t){subject=t.sub;ticket=id;if(page===1){closeForm();choose(subject)}else go(1)}
     }
     function form(type,options){
+        if(type==="Задача" && !options?.resumeForm)future=future.filter(item=>!item.form)
         dialog=""; params=options||{}; dialog=type
     }
     function closeForm(){dialog="";scene.forceActiveFocus()}
+    property var copiedTask:null
+    function copyOf(t){
+        return Object.assign({},t,{id:"",moves:0,status:"plan",repeat:"",expanded:true,copy:true})
+    }
+    property int bookmarkVersion:0
+    property var jumpTarget:null
+    function returnTo(anchor){
+        if(!lib.items.some(t=>t.id===anchor.ticket)){toast("Билет не найден");return}
+        closeForm()
+        trail=[]
+        catalogue={search:"",topic:0,kind:0,y:0}
+        resultsSubject=""
+        jumpTarget=anchor
+        openTicket(anchor.ticket)
+        Qt.callLater(deliverJump)
+    }
+    function deliverJump(){
+        if(jumpTarget && page===1 && content.item && ticket===jumpTarget.ticket){
+            content.item.jump(jumpTarget)
+            jumpTarget=null
+        }
+    }
+    function planFragment(anchor,saveMark){
+        const t=cx.query("blank",{})
+        const title=anchor.note?.trim()||("Разобрать · "+anchor.quote)
+        edit(Object.assign(t,{subject:subject,title:title.replace(/\s+/g," ").slice(0,102),
+            anchor:anchor,newBookmark:saveMark,day:db.today,block:"pm"}))
+    }
     function edit(t,kind="task"){
+        if(!t && kind==="task" && page===1 && ticket && !modal){
+            const anchor=content.item.selection()
+            if(anchor){planFragment(anchor,true);return}
+        }
         if(t?.status==="moved"){day(t.movedTo);return}
         if(!t){
             t=cx.query("blank",{})
@@ -200,6 +318,8 @@ Window {
     }
     Timer {id:dismiss;interval:14000;onTriggered:alarm.hide()}
     Timer {id:hideNotice;interval:5200;onTriggered:win.notice=""}
+    Shortcut {sequence:"Alt+Left";onActivated:win.visit(-1)}
+    Shortcut {sequence:"Alt+Right";onActivated:win.visit(1)}
     Shortcut {sequence:"F11";onActivated:win.visibility=win.visibility===Window.FullScreen?Window.Windowed:Window.FullScreen}
     Shortcut {sequence:"Escape";onActivated:win.back()}
     Shortcut {sequence:"Ctrl+Down";enabled:!win.modal && !win.boot;autoRepeat:false;onActivated:win.day(win.db.today)}

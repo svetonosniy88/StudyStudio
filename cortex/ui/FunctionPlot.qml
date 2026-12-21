@@ -86,14 +86,14 @@ Item {
     }
     Row {
         y:parent.height-90;spacing:12
-        Tag {width:107;height:40;text:plot.density?"a = "+plot.a.toFixed(2):"n = "+plot.degree}
+        Scrub {width:120;slider:plot.density?left:order;label:plot.density?"a = "+plot.a.toFixed(2):"n = "+plot.degree}
         Slider {id:order;visible:!plot.density;from:0;to:12;value:3;stepSize:1;snapMode:Slider.SnapAlways
-            width:plot.width/2-135;height:40;onValueChanged:chart.requestPaint()}
+            width:plot.width/2-145;height:40;onValueChanged:chart.requestPaint()}
         Slider {id:left;visible:plot.density;from:0;to:right.value;value:0.25;stepSize:0.01
-            width:plot.width/2-135;height:40;onValueChanged:chart.requestPaint()}
-        Tag {width:107;height:40;text:plot.density?"b = "+plot.b.toFixed(2):"x = "+plot.xValue.toFixed(2)}
+            width:plot.width/2-145;height:40;onValueChanged:chart.requestPaint()}
+        Scrub {width:120;slider:right;label:plot.density?"b = "+plot.b.toFixed(2):"x = "+plot.xValue.toFixed(2)}
         Slider {id:right;from:plot.density?left.value:-2;to:plot.density?1:2;value:plot.density?0.8:1.5
-            width:plot.width/2-135;height:40;stepSize:0.01;onValueChanged:chart.requestPaint()}
+            width:plot.width/2-145;height:40;stepSize:0.01;onValueChanged:chart.requestPaint()}
     }
     T {
         y:parent.height-42;width:parent.width;height:36;color:win.gold

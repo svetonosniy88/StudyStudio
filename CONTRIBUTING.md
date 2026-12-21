@@ -25,8 +25,9 @@
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe scripts/check_cortex.py
 .\.venv\Scripts\python.exe scripts/check_cortex_input.py
+.\.venv\Scripts\python.exe scripts/check_cortex_interactions.py
 ```
 
-Второй сценарий открывает интерфейс с временной базой и сохраняет снимки в `local_data/cortex`. Третий проверяет жесты, переходы между полями и возврат к учебному материалу. Личный профиль не используется. Для ручной проверки используйте `StartCortexDemo.cmd`.
+Второй сценарий открывает интерфейс с временной базой и сохраняет снимки в `local_data/cortex`. Третий проверяет жесты, переходы между полями и возврат к учебному материалу. Четвёртый проверяет жесты списков, просмотр дня, метки, создание связанной задачи и подсказки. Личный профиль не используется. Для ручной проверки используйте `StartCortexDemo.cmd`.
 
 Сборка для Windows x64 выполняется из чистого каталога вывода. Сначала запустите `.\.venv\Scripts\python.exe scripts/build_cortex_portable.py`, затем эту же команду с ключом `--pack`. Получившийся архив `local_data/cortex/CORTEX.zip` и рабочие базы в Git не добавляются. [Перенос личного профиля](docs/CORTEX_GUIDE.md).

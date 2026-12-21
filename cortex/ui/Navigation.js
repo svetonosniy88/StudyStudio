@@ -3,6 +3,21 @@
 // Compare rectangles in one coordinate space, even across nested Rows and Columns.
 function move(current, event) {
     const key=event.key
+    if((current.formField==="text" || current.formField==="memo") && !current.inputMethodComposing){
+        const z=key===Qt.Key_Z || key===0x42f
+        const y=key===Qt.Key_Y || key===0x41d
+        if(event.modifiers===Qt.ControlModifier && (z||y)){
+            if(z)current.undo()
+            else current.redo()
+            event.accepted=true
+            return
+        }
+        if(event.modifiers===(Qt.ControlModifier|Qt.ShiftModifier) && z){
+            current.redo()
+            event.accepted=true
+            return
+        }
+    }
     const horizontal=key===Qt.Key_Left || key===Qt.Key_Right
     if(!horizontal && key!==Qt.Key_Up && key!==Qt.Key_Down)return
     if(event.modifiers & (Qt.ShiftModifier|Qt.ControlModifier|Qt.AltModifier|Qt.MetaModifier))return

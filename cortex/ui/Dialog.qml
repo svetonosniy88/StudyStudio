@@ -11,13 +11,70 @@ Plate {
     Heading {x:33;y:22;text:dlg.name}
     Stripes {x:644;y:37;height:11}
     Btn {x:744;y:18;width:46;height:42;icon:"\ue8bb";onClicked:win.closeForm()}
+    function taskState(){return body.item.values()}
     function save(action, a){if(cx.act(action,a))win.closeForm()}
     Loader {
         id:body
         x:33;y:78;width:754
-        sourceComponent:({"Задача":task,"Коррекция":correct,"Завершить занятие":finish,"Новая серия":replaceRound,
+        sourceComponent:({"Метка":bookmark,"Что успею до выхода":fit,"Удалить задачу":removeTask,"Задача":task,"Коррекция":correct,"Завершить занятие":finish,"Новая серия":replaceRound,
             "Со вчера":list,"Сроки":list,"Просроченные сроки":list,"Из журнала":list,"Найти задачу":list,"Шаблоны":template,
             "Нагрузка дня":loadDetails,"Редактирование":editMaterial,"Повторить перед чтением":links,"Работа":log,"Связанные материалы":links})[dlg.name]||null
+    }
+    Component {
+        id:bookmark
+        Column {
+            spacing:17
+            T {width:745;wrapMode:Text.Wrap;maximumLineCount:4;text:dlg.args.quote;color:win.cool}
+            Memo {id:comment;objectName:"markNote";width:752;height:142;fallback:dlg.args.note||"";hint:"Заметка к фрагменту";Component.onCompleted:editor.forceActiveFocus()}
+            Row {
+                spacing:12
+                Btn {label:"Сохранить";filled:true;onClicked:{
+                    if(cx.act("bookmark",Object.assign({},dlg.args,{note:comment.text}))){win.bookmarkVersion++;win.closeForm()}
+                }}
+                Btn {label:"В план на вечер";tint:win.cool;selected:true;onClicked:win.planFragment(Object.assign({},dlg.args,{note:comment.text}),true)}
+                Btn {label:"Убрать метку";visible:!!dlg.args.id;onClicked:{
+                    if(cx.act("removeBookmark",dlg.args)){win.bookmarkVersion++;win.closeForm()}
+                }}
+            }
+        }
+    }
+    Component {
+        id:fit
+        Column {
+            id:choices
+            spacing:16
+            property var event:win.db.agenda.find(t=>t.id===dlg.args.eventId)
+            property int minutes:Math.max(0,Math.floor(((event?.leave||0)-win.c.epoch)/60)-win.db.reserve)
+            Tag {color:choices.minutes?win.cool:win.hot
+                text:choices.event && choices.event.leave-win.c.epoch>win.db.reserve*60?
+                    "Свободно "+choices.minutes+" мин     ·     Запас "+win.db.reserve+" мин":"Пора выходить"}
+            ListView {
+                objectName:"fitList";width:750;height:Math.max(60,Math.min(420,contentHeight));clip:true
+                model:choices.event?cx.query("fitting",{available:choices.minutes}):[]
+                ScrollBar.vertical:ScrollBar {}
+                delegate:Rectangle {
+                    required property var modelData
+                    width:734;height:60;color:over.containsMouse?"#26332f":"transparent"
+                    T {x:10;width:580;height:60;text:parent.modelData.title}
+                    Tag {x:594;width:130;height:60;text:(parent.modelData.estimated?"≈ ":"")+parent.modelData.minutes+" мин";color:win.cool;horizontalAlignment:Text.AlignRight}
+                    Click {id:over;onClicked:win.edit(parent.modelData)}
+                }
+                T {visible:parent.count===0;height:60;text:"Подходящих задач нет";color:win.dim}
+            }
+        }
+    }
+    Component {
+        id:removeTask
+        Column {
+            spacing:18
+            T {width:748;text:dlg.args.title;wrapMode:Text.Wrap}
+            T {visible:!!dlg.args.repeat;color:win.gold;text:"Повторение и будущие неизменённые копии тоже будут удалены."}
+            Row {
+                spacing:14
+                Btn {label:"Отмена";onClicked:win.closeForm()}
+                Btn {label:"Удалить";filled:true;tint:win.red;onClicked:dlg.save("deleteTask",{id:dlg.args.id})}
+            }
+        }
     }
     Component {
         id:replaceRound

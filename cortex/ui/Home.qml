@@ -8,7 +8,8 @@ Item {
     property var nextEvent:win.db.agenda.find(t=>t.start>=win.c.epoch) ||
                            win.db.agenda.slice().reverse().find(t=>t.start>=win.c.epoch-900) || null
     property int delta:nextEvent?nextEvent.leave-win.c.epoch:0
-    property color urgency:delta<=300?win.hot:win.cool
+    property bool leaving:nextEvent?.kind==="event" && delta<=win.db.reserve*60 && nextEvent.start>win.c.epoch
+    property color urgency:delta<=win.db.reserve*60?win.hot:win.cool
     Plate {
         width:856;height:363;frame:true;borderColor:"#825039";fillColor:"#201e1c"
         Heading {x:30;y:18;text:"Фокус"}
@@ -47,9 +48,11 @@ Item {
         Btn {x:489;y:16;height:40;width:162;visible:win.db.carry.length>0;label:"Со вчера  "+win.db.carry.length;onClicked:win.form("Со вчера")}
         Btn {x:664;y:16;height:40;width:164;label:"Добавить";icon:"\ue710";onClicked:win.edit()}
         Rectangle {x:29;y:70;height:1;width:798;color:win.line}
-        ListView {x:29;y:71;width:798;height:273;clip:true;model:home.tasks;boundsBehavior:Flickable.StopAtBounds
+        ListView {id:plan;x:29;y:71;width:798;height:273;clip:true;model:home.tasks;boundsBehavior:Flickable.StopAtBounds
+            property var sweepControl:homeSweep
             delegate: TaskRow {required property var modelData;width:ListView.view.width;entry:modelData;height:54}
         }
+        Sweep {id:homeSweep;view:plan;x:plan.x;y:plan.y;width:38;height:plan.height}
         Column {visible:!home.tasks.length;x:30;y:120;spacing:18
             Heading {text:home.done?"План выполнен":"На сегодня свободно";font.pixelSize:38;color:win.cool}
             T {text:"Готово задач  "+home.done+"      ·      "+Math.floor(win.db.ws)+" WS";color:win.dim}
@@ -68,8 +71,15 @@ Item {
             Tag {x:19;y:15;text:!eventBlock.e?"НЕТ СОБЫТИЙ":(eventBlock.e.kind==="event"?"ВЫХОД  ":"НАЧАЛО  ")+Qt.formatTime(new Date(eventBlock.e.leave*1000),"hh:mm")+
                 (eventBlock.e.leaveDay!==win.db.today?"   "+win.date(eventBlock.e.leaveDay):"");color:home.urgency}
             T {x:19;y:49;width:277;height:35;font.pixelSize:20;text:eventBlock.e?.title||"Расписание свободно"}
-            T {objectName:"eventCountdown";x:285;y:29;width:168;height:48;horizontalAlignment:Text.AlignRight;text:!eventBlock.e?"":home.delta<=0?(eventBlock.e.start>win.c.epoch?"Пора выходить":"Сейчас"):home.delta>=3600?win.elapsed(home.delta):win.mm(home.delta);font.family:win.display;font.bold:true;font.pixelSize:home.delta<=0?21:home.delta>=3600?26:40;color:home.urgency}
+            T {objectName:"eventCountdown";x:285;y:29;width:168;height:48;horizontalAlignment:Text.AlignRight;text:!eventBlock.e?"":home.leaving?"Пора выходить":home.delta<=0?"Сейчас":home.delta>=3600?win.elapsed(home.delta):win.mm(home.delta);font.family:win.display;font.bold:true;font.pixelSize:home.leaving||home.delta<=0?21:home.delta>=3600?26:40;color:home.urgency}
+            Loader {anchors.fill:parent;active:!!eventBlock.e;sourceComponent:Component {TaskActions {entry:eventBlock.e}}}
             Click {onClicked:if(eventBlock.e)win.edit(eventBlock.e)}
+            Click {
+                id:fit;objectName:"timeAvailable";anchors.fill:undefined;x:281;width:193;height:110
+                visible:eventBlock.e?.kind==="event" && !home.leaving && home.delta>0
+                onClicked:win.form("Что успею до выхода",{eventId:eventBlock.e.id})
+                Tag {anchors.right:parent.right;anchors.rightMargin:22;y:79;text:"Что успею  ›";color:fit.containsMouse?win.hot:win.cool;font.pixelSize:14}
+            }
         }
         ListView {
             x:28;y:204;width:474;height:221;clip:true
@@ -82,6 +92,7 @@ Item {
                 Rectangle {x:94;y:12;width:11;height:11;rotation:45;color:parent.tone}
                 T {x:126;y:3;width:343;text:parent.modelData.title}
                 T {x:126;y:34;width:343;text:parent.modelData.place||win.sub(parent.modelData.subject);font.pixelSize:15;color:win.dim}
+                TaskActions {entry:parent.modelData}
                 Click {onClicked:win.edit(parent.modelData)}
             }
         }
@@ -98,6 +109,7 @@ Item {
                 Rectangle {width:91;height:40;color:Qt.alpha(parent.tone,.085)}
                 Tag {width:91;height:40;text:win.date(parent.modelData.due);horizontalAlignment:Text.AlignHCenter;color:parent.tone;font.pixelSize:17}
                 T {x:110;width:357;height:40;text:parent.modelData.title;font.pixelSize:18}
+                TaskActions {entry:parent.modelData}
                 Click {onClicked:win.edit(parent.modelData)}
             }
         }

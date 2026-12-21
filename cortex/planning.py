@@ -22,6 +22,48 @@ def travel_for(item, settings):
     return int(value) if value != '' else settings['places'].get(item['place'], settings['travel'])
 
 
+DEPARTURE_BUFFER = 5
+
+
+def fitting(items, available, settings):
+    """Alternatives, not a queue. Ignore appointments and already scheduled tasks."""
+    result = []
+    for item in items:
+        if item['kind'] != 'task' or item['at'] or item['status'] != 'plan':
+            continue
+        length = minutes_for(item, settings)
+        if length <= available:
+            result.append(dict(item, minutes=length, estimated=not item['length']))
+    return result
+
+
+def timeline(items, minute, settings):
+    """Read-only projection, including the original schedule of completed events."""
+    blocks = []
+    for item in items:
+        if not item['at'] or item['status'] not in ('plan', 'done'):
+            continue
+        hour, mins = map(int, item['at'].split(':'))
+        start = 60 * hour + mins
+        leave = start - travel_for(item, settings)
+        reserve = DEPARTURE_BUFFER if item['kind'] == 'event' else 0
+        blocks.append(dict(title=item['title'], at=item['at'], start=start, leave=leave,
+                           end=start + minutes_for(item, settings), outdoor=bool(reserve),
+                           begin=leave - reserve, estimated=not item['length']))
+    blocks.sort(key=lambda t: t['begin'])
+    gaps = []
+    cursor = minute
+    for b in blocks:
+        if b['begin'] > cursor:
+            gaps.append(dict(start=cursor, end=b['begin']))
+        cursor = max(cursor, b['end'])
+    if cursor < 1440:
+        gaps.append(dict(start=cursor, end=1440))
+    return dict(blocks=blocks, gaps=gaps, free=sum(g['end']-g['start'] for g in gaps),
+                nextStart=min((b['start']-minute for b in blocks if b['start']>=minute), default=-1),
+                nextLeave=min((b['leave']-minute for b in blocks if b['outdoor'] and b['leave']>=minute), default=-1))
+
+
 def forecast(day, items, settings):
     """Count the full day's commitments, including those already completed."""
     retained = [t for t in items if t['status'] in ('plan', 'done')]

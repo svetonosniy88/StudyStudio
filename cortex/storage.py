@@ -19,7 +19,7 @@ from .planning import LIMITS, conflict, forecast, missing_rows, sort_key, templa
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = dict(minutes=50, goal=200, travel=60, meditation=10, warmupMinutes=45, places={}, splash=True, **LIMITS)
 TASK = dict(id='', day='', title='', status='plan', kind='task', main=True, at='', length=0,
-            due='', place='', travel='', subject='', group='', note='', repeat='', parent='', moves=0, block='')
+            due='', place='', travel='', subject='', group='', note='', repeat='', parent='', moves=0, block='', anchor=None)
 WEEK = ['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС']
 MONTH = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
 
@@ -392,6 +392,20 @@ class Store(StudioStore):
             self.save('task',parent)
         return t
 
+    def delete_task(self, key):
+        item = self.one('task', key)
+        if item['status'] == 'moved':
+            raise ValueError('Перенесённая запись доступна только для просмотра.')
+        if self.db.execute("SELECT 1 FROM cx_entries WHERE kind='task' AND json_extract(payload,'$.parent')=?",
+                           (key,)).fetchone():
+            raise ValueError('Сначала отвяжите подзадачи проекта.')
+        if item['repeat'] or item['parent']:
+            # Reuse normal rule cleanup and update project completion.
+            self.task(dict(id=key, status='skip'))
+        if '_' in key:
+            self.put('deleted:' + key, True)
+        self.db.execute("DELETE FROM cx_entries WHERE kind='task' AND id=?", (key,))
+
     def repeats(self, days):
         for r in self.rows('rule'):
             for day in days:
@@ -407,7 +421,7 @@ class Store(StudioStore):
                 else:
                     matches = gap%int(cycle)==0
                 key = r['id']+'_'+day
-                if matches and not self.db.execute("SELECT 1 FROM cx_entries WHERE kind='task' AND id=?",(key,)).fetchone():
+                if matches and not self.get('deleted:' + key) and not self.db.execute("SELECT 1 FROM cx_entries WHERE kind='task' AND id=?",(key,)).fetchone():
                     yield dict(r,id=key,day=day,status='plan',repeat='',due='',main=False)
 
     def generate(self, days):

@@ -33,13 +33,67 @@ Item {
     property int pos:order.findIndex(t=>t.id===win.ticket)
     property bool checking:false
     property bool answer:false
+    property bool confident:false
+    property bool revealed:false
+    onAnswerChanged:if(answer)revealed=true
+    onCheckingChanged:{confident=false;revealed=false}
+    onExerciseChanged:{confident=false;revealed=false}
     property bool sourceMode:false
     property bool practice:ticket?.kind==="practice"
     property int tab:0
     property int zoom:20
+    property bool showMarks:false
+    property var marks:currentId?cx.query("marks",{id:currentId,version:win.bookmarkVersion}):[]
+    property var pendingMark:null
+    function selection(){
+        if(checking || tab===2 || !body.selectedText.trim())return null
+        const pos=body.selectionStart,end=body.selectionEnd
+        return {ticket:currentId,tab:tab,exercise:exercise,source:sourceMode,offset:pos,
+            quote:body.getText(pos,end),prefix:body.getText(Math.max(0,pos-32),pos),
+            suffix:body.getText(end,Math.min(body.length,end+32)),note:""}
+    }
+    function jump(mark){
+        restoreScroll.stop()
+        checking=false
+        exercise=Math.min(mark.exercise,taskCount)
+        tab=mark.tab;sourceMode=mark.source;showMarks=true
+        pendingMark=mark
+        Qt.callLater(reveal)
+    }
+    function locate(mark){
+        const value=body.plain,quote=mark.quote
+        let pos=value.indexOf(quote)
+        if(pos<0 || !quote)return -1
+        let best=-1,score=-1
+        for(;pos>=0;pos=value.indexOf(quote,pos+1)){
+            const end=pos+quote.length
+            const match=Number(value.slice(Math.max(0,pos-mark.prefix.length),pos)===mark.prefix)+
+                        Number(value.slice(end,end+mark.suffix.length)===mark.suffix)
+            if(match>score || (match===score && Math.abs(pos-mark.offset)<Math.abs(best-mark.offset))){
+                best=pos;score=match
+            }
+        }
+        return best
+    }
+    function reveal(){
+        const mark=pendingMark
+        pendingMark=null
+        if(!mark || mark.ticket!==currentId)return
+        const pos=locate(mark)
+        if(pos<0){win.toast("Фрагмент изменён · исходная цитата в метке");return}
+        focusAt(pos,mark.quote.length)
+    }
+    function focusAt(pos,len){
+        restoreScroll.stop()
+        body.select(pos,pos+len)
+        const box=body.positionToRectangle(pos)
+        scroll.contentY=Math.max(0,Math.min(body.y+box.y-67,scroll.contentHeight-scroll.height))
+    }
     function savePosition(){
-        if(!currentId || checking || series)return
-        win.readingPositions[currentId]={tab:tab,exercise:exercise,zoom:zoom,source:sourceMode,y:scroll.contentY}
+        if(!currentId)return
+        const key=series?draft:currentId
+        win.readingPositions[key]={tab:tab,exercise:exercise,zoom:zoom,source:sourceMode,y:scroll.contentY,
+            checking:checking,answer:answer,confident:confident,revealed:revealed,marks:showMarks,solution:solution}
     }
     function move(delta){
         savePosition()
@@ -47,10 +101,14 @@ Item {
     }
     function reset(){
         if(!ticket)return
-        const saved=series?null:win.readingPositions[ticket.id]
-        checking=series;answer=false;solution=false;tab=saved?.tab??0;sourceMode=!!saved?.source
+        const saved=win.readingPositions[series?draft:ticket.id]
+        checking=series;answer=false;confident=false;revealed=false;solution=false;tab=saved?.tab??0;sourceMode=!!saved?.source
         exercise=Math.min(saved?.exercise??0,ticket.exercises)
         zoom=saved?.zoom??zoom
+        if(saved){
+            checking=series||!!saved.checking;answer=!!saved.answer;confident=!!saved.confident
+            revealed=!!saved.revealed;showMarks=!!saved.marks;solution=!!saved.solution
+        }
         if(scroll){scroll.contentY=0;scroll.contentX=0}
         if(restoreScroll){
             restoreScroll.stop()
@@ -65,15 +123,16 @@ Item {
     }
     onTaskCountChanged:if(exercise>taskCount)exercise=0
     property string currentId:ticket?.id||""
-    onCurrentIdChanged:reset()
+    onCurrentIdChanged:{showMarks=false;reset()}
     Component.onCompleted:reset()
     function mark(level,secured){
         if(cx.act("mark",{id:win.ticket,status:level,secured:secured}))win.revision++
     }
     function grade(g){
-        if(cx.act(examTask?"gradeExercise":"grade",{id:win.ticket,grade:g,note:err.text,exercise:questionIndex,
+        if(cx.act(examTask?"gradeExercise":"grade",{id:win.ticket,grade:g,note:err.text,exercise:questionIndex,confident:confident,
             round:series?win.roundKey:"",step:win.seriesStep})){
-            if(!series)err.text=""
+            if(series)delete win.readingPositions[draft]
+            else{err.text="";confident=false;answer=false;revealed=false}
             win.revision++
             graded(g)
         }
@@ -94,7 +153,13 @@ Item {
         id:paper
         y:65;width:reader.width-401;height:reader.height-65;frame:true
         property real contentTop:reader.warning?114:61
-        Tag {x:27;y:22;width:tools.x-45;text:reader.checking&&!reader.answer?"":reader.ticket?.topic_title||"";color:win.cool}
+        Row {
+            id:markerTools;x:22;y:14;spacing:6
+            visible:!reader.checking && reader.tab!==2 && !!body.selectedText.trim()
+            Btn {objectName:"markSelection";label:"+ Метка";size:14;height:34;tint:win.cool;selected:true;onClicked:{reader.showMarks=true;win.form("Метка",reader.selection())}}
+            Btn {label:"В план";size:14;height:34;visible:tools.x>215;onClicked:win.edit()}
+        }
+        Tag {visible:!markerTools.visible;x:27;y:22;width:tools.x-45;text:reader.checking&&!reader.answer?"":reader.ticket?.topic_title||"";color:win.cool}
         Row {
             id:tools;anchors.right:parent.right;anchors.rightMargin:24;y:14;spacing:8
             Pick {
@@ -154,13 +219,32 @@ Item {
                 }
                 Rectangle {width:parent.width;height:1;color:win.line}
                 TextEdit {
-                    id:body
+                    id:body;objectName:"ticketBody";persistentSelection:true
+                    selectionColor:"#74502c";selectedTextColor:win.ink
+                    property string plain:{const html=text;return getText(0,length)}
+                    property var chapters:reader.sourceMode || !text?[]:cx.query("outline",{html:text})
+                    TapHandler {
+                        id:hold
+                        acceptedButtons:Qt.LeftButton
+                        longPressThreshold:0.24
+                        onLongPressed:{
+                            const p=point.position,link=body.linkAt(p.x,p.y)
+                            if(!link.startsWith("term:"))return
+                            const desc=cx.query("definition",{term:link.slice(5)})
+                            if(!desc)return
+                            const pt=body.mapToItem(paper,p.x,p.y)
+                            tip.value=desc
+                            tip.x=Math.max(16,Math.min(paper.width-tip.width-16,pt.x-34))
+                            tip.y=pt.y+tip.height+38<paper.height?pt.y+23:Math.max(6,pt.y-tip.height-23)
+                        }
+                        onPressedChanged:if(!pressed)tip.value=""
+                    }
                     width:parent.width;readOnly:true;selectByMouse:true;wrapMode:TextEdit.Wrap
                     font.pixelSize:reader.zoom;font.family:"Segoe UI";color:win.ink
                     textFormat:reader.sourceMode?TextEdit.PlainText:TextEdit.RichText
                     property string input:!reader.ticket||reader.checking&&!reader.answer&&!reader.practice?"":
                         (reader.tab===1||reader.checking&&reader.answer&&reader.practice?reader.ticket.explanation:reader.statement)||"Нет текста для этого раздела."
-                    text:reader.sourceMode?input:cx.query("render",{text:input})
+                    text:reader.sourceMode?input:cx.query("render",{text:input,terms:true})
                 }
                 Column {
                     width:parent.width;visible:reader.challenge;spacing:14
@@ -195,6 +279,47 @@ Item {
                 }
             }
         }
+        Item {
+            id:rail
+            visible:reader.tab!==2 && !reader.checking
+            x:3;y:paper.contentTop;width:25;height:scroll.height
+            property var pins:reader.marks.filter(m=>m.tab===reader.tab && m.exercise===reader.exercise && m.source===reader.sourceMode)
+            function railY(pos){
+                if(pos<0)return 0
+                const size=body.height,place=body.y+body.positionToRectangle(pos).y
+                return Math.round(Math.min(1,place/Math.max(1,scroll.contentHeight))*(height-20))
+            }
+            Repeater {
+                model:body.chapters
+                Item {
+                    required property var modelData
+                    x:0;y:rail.railY(modelData.offset);width:12;height:20
+                    Rectangle {x:1;y:8;width:11;height:3;color:win.cool}
+                    Click {id:chapterHover;onClicked:reader.focusAt(parent.modelData.offset,parent.modelData.quote.length)}
+                    ToolTip.visible:chapterHover.containsMouse
+                    ToolTip.text:modelData.quote.slice(0,80)
+                }
+            }
+            Repeater {
+                model:rail.pins
+                Item {
+                    required property var modelData
+                    property int pos:reader.locate(modelData)
+                    x:12;y:rail.railY(pos);width:14;height:20;visible:pos>=0
+                    Rectangle {x:3;y:6;width:8;height:8;rotation:45;color:win.hot}
+                    Click {id:pinHover;onClicked:reader.jump(parent.modelData)}
+                    ToolTip.visible:pinHover.containsMouse
+                    ToolTip.text:(modelData.note||modelData.quote).slice(0,90)
+                }
+            }
+        }
+        Plate {
+            id:tip;objectName:"termHint";property string value:""
+            visible:value!=="" && scroll.visible && hold.pressed;z:8
+            width:Math.min(435,paper.width-32);height:definition.implicitHeight+36;cut:10;frame:true
+            mark:win.cool;borderColor:win.cool;fillColor:"#132522"
+            T {id:definition;x:18;y:16;width:parent.width-36;text:tip.value;wrapMode:Text.Wrap;elide:Text.ElideNone;font.pixelSize:17}
+        }
         Loader {active:reader.tab===2;x:23;y:paper.contentTop;width:paper.width-46;height:paper.height-paper.contentTop-24;source:"Lab.qml"}
     }
     Plate {
@@ -208,17 +333,41 @@ Item {
             Btn {width:335;selected:!!reader.ticket?.secured;tint:win.cool;label:selected?"Закреплено":"Закрепить";onClicked:reader.mark(reader.ticket.status,!reader.ticket.secured)}
             Heading {text:"Заметки";font.pixelSize:24}
             Memo {width:335;height:168+(reader.height-744)*0.58;key:"note"+win.ticket;hint:"Сохраняются автоматически"}
-            Heading {text:"История проверок";font.pixelSize:24}
-            ListView {width:336;height:200+(reader.height-744)*0.42;clip:true;spacing:11;model:reader.ticket?.checks||[]
+            Row {
+                spacing:7
+                Btn {width:172;size:16;label:"Проверки";selected:!reader.showMarks;onClicked:reader.showMarks=false}
+                Btn {width:156;size:16;tint:win.cool;label:"Метки  "+reader.marks.length;selected:reader.showMarks;onClicked:reader.showMarks=true}
+            }
+            ListView {
+                visible:reader.showMarks;width:335;height:180+(reader.height-744)*0.42;clip:true;model:reader.marks
+                ScrollBar.vertical:ScrollBar {}
+                delegate:Item {
+                    required property var modelData
+                    width:327;height:72
+                    Tag {width:265;y:6;color:win.cool;text:parent.modelData.note||"Фрагмент";font.letterSpacing:0}
+                    T {width:265;y:33;font.pixelSize:16;text:parent.modelData.quote}
+                    Click {onClicked:reader.jump(parent.modelData)}
+                    Btn {x:273;y:11;width:47;icon:"\ue70f";onClicked:win.form("Метка",parent.modelData)}
+                }
+                T {visible:!parent.count;width:316;wrapMode:Text.Wrap;color:win.dim;text:"Выдели текст в билете и нажми «+ Метка»."}
+            }
+            ListView {visible:!reader.showMarks;width:336;height:180+(reader.height-744)*0.42;clip:true;spacing:11;model:reader.ticket?.checks||[]
                 delegate:Column {required property var modelData;width:327;spacing:3
-                    Tag {text:win.date(parent.modelData.at)+"   "+({correct:"Верно",partial:"Частично",wrong:"Ошибка",forgot:"Забыл"})[parent.modelData.grade];color:parent.modelData.grade==="correct"?win.cool:win.gold}
+                    Tag {text:win.date(parent.modelData.at)+"   "+(parent.modelData.confident?"Уверенная ошибка":({correct:"Верно",partial:"Частично",wrong:"Ошибка",forgot:"Забыл"})[parent.modelData.grade]);color:parent.modelData.confident?win.red:parent.modelData.grade==="correct"?win.cool:win.gold}
                     T {width:323;wrapMode:Text.Wrap;elide:Text.ElideNone;font.pixelSize:16;text:parent.modelData.note}
                 }
                 T {visible:!parent.count;text:"Пока нет оценок";color:win.dim}
             }
         }
         Column {x:22;y:25;spacing:17;visible:reader.checking
-            Heading {text:reader.answer?"Сверка":"Самопроверка";font.pixelSize:24}
+            Item {
+                width:335;height:32
+                Heading {text:reader.answer?"Сверка":"Самопроверка";font.pixelSize:24}
+                Btn {objectName:"confidence";anchors.right:parent.right;width:123;height:32;size:15
+                    visible:(!reader.practice||reader.examTask) && (!reader.revealed||reader.confident)
+                    enabled:!reader.revealed;selected:reader.confident;tint:win.cool
+                    label:reader.confident?"✓ Уверен":"Уверен";onClicked:reader.confident=!reader.confident}
+            }
             Memo {id:reply;objectName:"reviewReply";width:335;height:(reader.answer?123:355)+reader.height-744;key:reader.series?reader.draft+"answer":"answer"+win.ticket+(reader.practice && reader.exercise?"/"+(reader.questionIndex+1):"");hint:"Ответь устно или запиши решение здесь"}
             Btn {width:335;filled:!reader.answer;label:reader.answer?(reader.practice?"Вернуться к условию":"Скрыть ответ"):reader.practice?"Пример по теме":"Сверить ответ";onClicked:{reader.answer=!reader.answer;scroll.contentY=0}}
             Memo {id:err;objectName:"reviewNote";width:335;height:113;visible:reader.answer;key:reader.series?reader.draft+"error":"error"+win.ticket;hint:"Где возникла ошибка?"}

@@ -9,23 +9,35 @@ Column {
     property var kinds:["task","event","online"]
     property var states:["plan","done","skip","failed","moved"]
     property bool main:entry.main
-    property bool more:!!entry.id
-    property string draftKey:"task-title"+entry.day
+    property bool more:!!entry.id || !!entry.expanded
+    property string draftKey:"task-title"+entry.day+(entry.anchor?"-mark-"+entry.anchor.ticket+"-"+entry.anchor.offset:"")+(entry.copy?"-copy":"")
     property bool failed:entry.status==="failed"
     property var estimate:cx.query("estimate",{main:main,kind:kinds[kind.currentIndex]||"task",at:at.text,place:place.text})
     property var preview:cx.query("forecast",{day:day.text,id:entry.id,main:main,kind:kinds[kind.currentIndex]||"task",
         at:at.text,travel:travel.text,length:len.text,place:place.text,
         status:day.text!==entry.day?"plan":states[statePick.currentIndex]||"plan"})
     property string warning:preview?.conflict||(preview?.level===4?"Превышен лимит дня · "+preview.reason:"")
-    function save(){
+    function values(){
         const obj=Object.assign({},entry,{title:title.text,kind:kinds[kind.currentIndex],subject:subjects[subject.currentIndex],
             main:main,day:day.text,at:at.text,length:len.text,due:due.text,place:place.text,travel:travel.text,
             status:states[statePick.currentIndex],repeat:cycle.text,group:group.text,note:note.text,block:["","am","pm"][part.currentIndex],
             parent:project.currentIndex===0 && !roots.some(t=>t.id===entry.parent)?entry.parent:roots[project.currentIndex]?.id||"",failed:failed})
-        if(cx.act("task",obj)){if(!entry.id)cx.write(draftKey,"");win.closeForm()}
+        obj.expanded=more
+        obj.resumeForm=true
+        return obj
     }
+    function save(){
+        const obj=values()
+        if(cx.act("task",obj)){if(obj.newBookmark)win.bookmarkVersion++;if(!entry.id)cx.write(draftKey,"");win.closeForm()}
+    }
+    Component.onCompleted:if(entry.moveFocus){day.forceActiveFocus();day.selectAll()}
     spacing:11
-    Field {id:title;objectName:"taskTitle";width:754;placeholderText:"Название задачи";text:f.entry.title;Component.onCompleted:{if(!f.entry.id)text=cx.query("read",{id:f.draftKey})||"";forceActiveFocus()}
+    Row {
+        visible:!!f.entry.anchor;spacing:12
+        Btn {height:32;size:15;label:"К фрагменту  ↗";tint:win.cool;selected:true;onClicked:win.returnTo(f.entry.anchor)}
+        T {height:32;width:565;font.pixelSize:16;color:win.dim;text:f.entry.anchor?.quote||""}
+    }
+    Field {id:title;objectName:"taskTitle";width:754;placeholderText:"Название задачи";text:f.entry.title;Component.onCompleted:{if(!f.entry.id && !f.entry.copy && !f.entry.resumeForm)text=cx.query("read",{id:f.draftKey})??f.entry.title;forceActiveFocus()}
         onTextEdited:if(!f.entry.id)cx.write(f.draftKey,text);onAccepted:f.save()}
     Row {spacing:12
         Pick {id:kind;objectName:"taskKind";automatic:!f.entry.id && f.entry.kind!=="task";width:225;model:["Задача","Выезд","Онлайн"];currentIndex:f.kinds.indexOf(f.entry.kind)}
@@ -49,9 +61,9 @@ Column {
     }
     T {visible:f.more;font.pixelSize:15;color:win.dim;text:"Повтор каждые N дней — число, ежемесячно — month, цикл два через два — c1100."}
     Pick {id:project;visible:f.more;width:754;model:f.roots.map(t=>t.title);currentIndex:Math.max(0,f.roots.findIndex(t=>t.id===f.entry.parent))}
-    Row {visible:f.more;spacing:12
+    Row {visible:f.more||!!f.entry.anchor;spacing:12
         Field {id:note;width:531;placeholderText:"Примечание";text:f.entry.note}
-        Pick {id:part;width:211;model:["Без блока","Утро","Вечер"];currentIndex:Math.max(0,["","am","pm"].indexOf(f.entry.block));enabled:!at.text}
+        Pick {id:part;automatic:!!f.entry.anchor&&!f.entry.id;width:211;model:["Без блока","Утро","Вечер"];currentIndex:Math.max(0,["","am","pm"].indexOf(f.entry.block));enabled:!at.text}
     }
     Loader {width:754;active:!!f.preview;sourceComponent:Component{LoadMeter {value:f.preview||win.db.current.forecast}}}
     T {visible:text!=="";color:win.gold;text:f.warning;width:754}

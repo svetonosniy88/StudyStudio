@@ -52,6 +52,7 @@ def record(store, args, practical):
             type(index) is not int or not 0 <= index < len(exercises(item['main'])))):
         raise ValueError('Проверьте тип билета и номер задачи.')
     at = stamp()
+    confident = args.get('confident') is True and grade in ('wrong', 'partial')
     if args.get('round'):
         series = store.get('round:' + subject)
         if not series or args['round'] != series['key'] or args['step'] != len(series['answers']):
@@ -61,7 +62,7 @@ def record(store, args, practical):
             raise ValueError('Карточка изменилась. Откройте серию заново.')
         reply = store.get('draft:' + draft_key(series, args['step']) + 'answer', '')
         clear_draft(store, series)
-        series['answers'].append(dict(grade=grade, note=note.strip(), reply=reply, at=at))
+        series['answers'].append(dict(grade=grade, note=note.strip(), reply=reply, at=at, confident=confident))
         if len(series['answers']) == len(series['cards']):
             series['finished'] = at
             store.put('report:' + subject, series)
@@ -79,8 +80,11 @@ def record(store, args, practical):
         else:
             retry.add(index)
         store.put('retry:' + key, sorted(retry))
+    check_id = uuid4().hex
+    if confident:
+        store.put('confident:' + check_id, True)
     store.db.execute('INSERT INTO checks(id,material_id,grade,note,at) VALUES (?,?,?,?,?)',
-                     (uuid4().hex, key, grade, note.strip(), at))
+                     (check_id, key, grade, note.strip(), at))
 
 
 def practice_changed(store, item):

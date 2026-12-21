@@ -15,6 +15,7 @@ Rectangle {
         held=fromKeys
         sector=-1
         wheelKeys.center(win)
+        opacity=0
         win.wheelOpen=true
         reveal.restart()
     }
@@ -43,7 +44,12 @@ Rectangle {
     Item {
         id:ring
         anchors.centerIn:parent;width:660;height:660;scale:wheel.unit
-        NumberAnimation {id:reveal;target:ring;property:"opacity";from:.3;to:1;duration:115}
+        ParallelAnimation {
+            id:reveal
+            NumberAnimation {target:wheel;property:"opacity";from:0;to:1;duration:165;easing.type:Easing.InOutQuad}
+            NumberAnimation {target:ring;property:"scale";from:wheel.unit*.85;to:wheel.unit;duration:175;easing.type:Easing.OutCubic}
+            onStopped:ring.scale=Qt.binding(()=>wheel.unit)
+        }
         Canvas {
             id:face
             anchors.fill:parent
